@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.BuildConfig
-import cn.ppps.forwarder.utils.KEY_PREVIEW_URL
 import cn.ppps.forwarder.utils.KEY_UPDATE_URL
 import cn.ppps.forwarder.utils.update.CustomUpdateDownloader
 import cn.ppps.forwarder.utils.update.CustomUpdateFailureListener
@@ -39,7 +38,6 @@ class XUpdateInit private constructor() {
                 //设置默认公共请求参数
                 .param("versionCode", UpdateUtils.getVersionCode(application))
                 .param("appKey", application.packageName)
-                //设置预览计划请求参数
                 .param("versionName", UpdateUtils.getVersionName(application))
                 .param("buildTime", BuildConfig.BUILD_TIME)
                 .param("gitCommitId", BuildConfig.GIT_COMMIT_ID)
@@ -53,12 +51,8 @@ class XUpdateInit private constructor() {
         /**
          * 进行版本更新检查
          */
-        fun checkUpdate(context: Context, needErrorTip: Boolean, joinPreviewProgram: Boolean) {
-            if (joinPreviewProgram) {
-                checkUpdate(context, KEY_PREVIEW_URL, needErrorTip)
-            } else {
-                checkUpdate(context, KEY_UPDATE_URL, needErrorTip)
-            }
+        fun checkUpdate(context: Context, needErrorTip: Boolean) {
+            checkUpdate(context, KEY_UPDATE_URL, needErrorTip)
         }
 
         /**

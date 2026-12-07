@@ -76,20 +76,14 @@
     <string name="about_app_version_tips" formatted="false">版本名稱：%s\n版本代碼：%s\n構建時間：%s\nGit提交ID：%s</string>
     <string name="about_cache_size">緩存大小：%s</string>
     <string name="about_frpc_version">Frpc版本：%s</string>
-    <string name="about_item_wechat_miniprogram" formatted="false">微信小程序</string>
     <string name="about_cache_purged">已清理緩存</string>
     <string name="about_frpc_deleted">已刪除動態庫，重啟應用以生效！</string>
     <string name="about_copyright">© %1$s PPPSCN 版權所有。</string>
     <string name="about_item_open_source">開源倉庫</string>
     <string name="about_item_github">GitHub</string>
-    <string name="about_item_gitee">Gitee</string>
-    <string name="about_item_donation_link">打賞名單</string>
-    <string name="url_project_github">https://github.com/pppscn/SmsForwarder</string>
-    <string name="url_project_gitee">https://gitee.com/pp/SmsForwarder</string>
-    <string name="url_help">https://gitee.com/pp/SmsForwarder/wikis/pages</string>
-    <string name="url_donation_link">https://gitee.com/pp/SmsForwarder.wiki/raw/master/%E6%89%93%E8%B5%8F%E5%90%8D%E5%8D%95.md</string>
-    <string name="url_wechat_miniprogram">https://gitee.com/pp/SmsForwarder/raw/main/pic/wechat_miniprogram.jpg</string>
-    <string name="url_tips">https://gitee.com/pp/SmsForwarder.wiki/raw/master/tips_tc.json</string>
+    <string name="url_project_github">https://github.com/RaulVan/SmsForwarderOA</string>
+    <string name="url_help">https://github.com/RaulVan/SmsForwarderOA#readme</string>
+    <string name="url_tips">https://raw.githubusercontent.com/RaulVan/SmsForwarderOA/main/app/src/main/assets/tips.json</string>
 
     <string name="lab_yes">是</string>
     <string name="lab_no">否</string>
@@ -579,8 +573,6 @@
     <string name="tip_can_not_get_sim_info">未獲取到卡槽%d中的SIM卡信息</string>
     <string name="auto_check">啟動時檢查</string>
     <string name="check_update">檢查更新</string>
-    <string name="join_preview_program">加入SmsF預覽體驗計劃</string>
-    <string name="join_preview_program_tips">檢查SmsF每周構建版更新，率先體驗新功能與Bug修復</string>
     <string name="clear_cache">清理緩存</string>
     <string name="delete_frpc">刪除動態庫</string>
 
@@ -610,7 +602,7 @@
     <string name="bark_badge">消息角標</string>
     <string name="bark_badge_tips">可選，例：888</string>
     <string name="bark_url">消息鏈接</string>
-    <string name="bark_url_tips">可選，例：https://github.com/pppscn/SmsForwarder</string>
+    <string name="bark_url_tips">可選，例：https://github.com/RaulVan/SmsForwarderOA</string>
     <string name="bark_level">通知級別</string>
     <string name="bark_level_critical">重要警告：靜音模式下也會響鈴</string>
     <string name="bark_level_active">立即亮屏顯示通知</string>

@@ -37,34 +37,9 @@
                 android:textStyle="bold" />
 
             <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
-                android:id="@+id/menu_join_preview_program"
-                style="@style/InfoItem.AboutWithBtn"
-                android:layout_marginTop="10dp"
-                app:sLeftTextString="@string/join_preview_program">
-
-                <LinearLayout
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_centerVertical="true"
-                    android:layout_marginEnd="10dp"
-                    android:layout_toStartOf="@id/sRightImgId"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
-
-                    <com.xuexiang.xui.widget.button.switchbutton.SwitchButton
-                        android:id="@+id/sb_join_preview_program"
-                        style="@style/SwitchButtonStyle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        tools:ignore="DuplicateSpeakableTextCheck,TouchTargetSizeCheck" />
-
-                </LinearLayout>
-
-            </com.xuexiang.xui.widget.textview.supertextview.SuperTextView>
-
-            <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
                 android:id="@+id/menu_version"
                 style="@style/InfoItem.AboutWithBtn"
+                android:layout_marginTop="10dp"
                 app:sLeftTextString="@string/about_app_version">
 
                 <LinearLayout
@@ -156,11 +131,6 @@
             </com.xuexiang.xui.widget.textview.supertextview.SuperTextView>
 
             <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
-                android:id="@+id/menu_wechat_miniprogram"
-                style="@style/InfoItem.About"
-                app:sLeftTextString="@string/about_item_wechat_miniprogram" />
-
-            <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
                 style="@style/InfoItem.AboutWithBtn"
                 android:layout_marginTop="10dp"
                 app:sLeftTextString="@string/about_item_open_source">
@@ -172,7 +142,7 @@
                     android:layout_height="wrap_content"
                     android:layout_centerVertical="true"
                     android:layout_marginEnd="10dp"
-                    android:layout_toStartOf="@id/btn_gitee"
+                    android:layout_toStartOf="@id/sRightImgId"
                     android:minWidth="30dp"
                     android:minHeight="0dp"
                     android:padding="5dp"
@@ -181,28 +151,7 @@
                     app:cdbt_countDown="500"
                     app:cdbt_enableCountDown="true" />
 
-                <com.xuexiang.xui.widget.button.CountDownButton
-                    android:id="@+id/btn_gitee"
-                    style="@style/Button.Blue"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_centerVertical="true"
-                    android:layout_marginEnd="10dp"
-                    android:layout_toStartOf="@id/sRightImgId"
-                    android:minWidth="30dp"
-                    android:minHeight="0dp"
-                    android:padding="5dp"
-                    android:text="@string/about_item_gitee"
-                    android:textSize="@dimen/text_size_small"
-                    app:cdbt_countDown="500"
-                    app:cdbt_enableCountDown="true" />
-
             </com.xuexiang.xui.widget.textview.supertextview.SuperTextView>
-
-            <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
-                android:id="@+id/menu_donation"
-                style="@style/InfoItem.About"
-                app:sLeftTextString="@string/about_item_donation_link" />
 
             <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
                 android:id="@+id/menu_user_protocol"

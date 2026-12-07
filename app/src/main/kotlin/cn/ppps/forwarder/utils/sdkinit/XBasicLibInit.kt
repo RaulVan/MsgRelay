@@ -66,7 +66,7 @@ class XBasicLibInit private constructor() {
                 XHttpSDK.debug()
             }
             //设置网络请求的全局基础地址
-            XHttpSDK.setBaseUrl("https://gitee.com/")
+            XHttpSDK.setBaseUrl("https://github.com/")
             //设置全局超时时间及共享网络层拦截器（位于 HeadersInterceptor 之后，剥离内部 logId 头并复用全局连接池）
             XHttp.getInstance()
                 .debug(App.isDebug)
