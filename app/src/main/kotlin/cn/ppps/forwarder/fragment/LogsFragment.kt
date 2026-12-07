@@ -1,6 +1,7 @@
 package cn.ppps.forwarder.fragment
 
 import android.annotation.SuppressLint
+import android.graphics.Typeface
 import android.text.InputType
 import android.text.TextUtils
 import android.view.LayoutInflater
@@ -9,6 +10,8 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.flowWithLifecycle
@@ -77,37 +80,8 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
     }
 
     override fun initTitle(): TitleBar? {
-        titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar!!.disableLeftView()
-        titleBar!!.setTitle(R.string.menu_logs)
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_delete) {
-            @SingleClick
-            override fun performAction(view: View) {
-                MaterialDialog.Builder(requireContext())
-                    .content(if (currentFilter.isEmpty()) R.string.delete_type_log_tips else R.string.delete_filter_log_tips)
-                    .positiveText(R.string.lab_yes)
-                    .negativeText(R.string.lab_no)
-                    .onPositive { _: MaterialDialog?, _: DialogAction? ->
-                        try {
-                            Log.d(TAG, "deleteAll, currentType:$currentType, currentFilter:$currentFilter")
-                            viewModel.setType(currentType).setFilter(currentFilter).deleteAll()
-                            reloadData()
-                            XToastUtils.success(if (currentFilter.isEmpty()) R.string.delete_type_log_toast else R.string.delete_filter_log_toast)
-                        } catch (e: Exception) {
-                            e.message?.let { XToastUtils.error(it) }
-                        }
-                    }
-                    .show()
-            }
-        })
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_filter) {
-            @SingleClick
-            override fun performAction(view: View) {
-                initLogsFilterDialog()
-                logsFilterPopup?.show()
-            }
-        })
-        return titleBar
+        // 使用 fragment_logs.xml 内的图 1 浅灰蓝 Header，不再显示旧版蓝底通栏 TitleBar
+        return null
     }
 
     private fun getContainer(): MainActivity? {
@@ -125,17 +99,56 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         viewPool.setMaxRecycledViews(0, 10)
         binding!!.recyclerView.isFocusableInTouchMode = false
 
-        binding!!.tabBar.setTabTitles(getStringArray(R.array.type_param_option))
-        binding!!.tabBar.setOnTabClickListener { _, position ->
-            //XToastUtils.toast("点击了$title--$position")
-            currentType = when (position) {
-                1 -> "call"
-                2 -> "app"
-                else -> "sms"
-            }
-            initLogsFilterDialog(true)
-            reloadData()
+        // 顶部清空与筛选按钮（复用原有弹窗逻辑）
+        binding!!.btnClearLogs.setOnClickListener {
+            MaterialDialog.Builder(requireContext())
+                .content(if (currentFilter.isEmpty()) R.string.delete_type_log_tips else R.string.delete_filter_log_tips)
+                .positiveText(R.string.lab_yes)
+                .negativeText(R.string.lab_no)
+                .onPositive { _: MaterialDialog?, _: DialogAction? ->
+                    try {
+                        Log.d(TAG, "deleteAll, currentType:$currentType, currentFilter:$currentFilter")
+                        viewModel.setType(currentType).setFilter(currentFilter).deleteAll()
+                        reloadData()
+                        refreshTodayOverview()
+                        XToastUtils.success(if (currentFilter.isEmpty()) R.string.delete_type_log_toast else R.string.delete_filter_log_toast)
+                    } catch (e: Exception) {
+                        e.message?.let { XToastUtils.error(it) }
+                    }
+                }
+                .show()
         }
+
+        binding!!.btnFilterLogs.setOnClickListener {
+            initLogsFilterDialog()
+            logsFilterPopup?.show()
+        }
+
+        val chips = listOf(
+            binding!!.chipSms to "sms",
+            binding!!.chipCall to "call",
+            binding!!.chipApp to "app",
+        )
+        fun updateChipSelection(selectedType: String) {
+            val selectedColor = ContextCompat.getColor(requireContext(), R.color.ui_brand_primary)
+            val normalColor = ContextCompat.getColor(requireContext(), R.color.ui_text_secondary)
+            chips.forEach { (chipView: TextView, type: String) ->
+                val active = type == selectedType
+                chipView.isSelected = active
+                chipView.setTextColor(if (active) selectedColor else normalColor)
+                chipView.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+            }
+        }
+        chips.forEach { (chipView, type) ->
+            chipView.setOnClickListener {
+                if (currentType == type) return@setOnClickListener
+                currentType = type
+                updateChipSelection(type)
+                initLogsFilterDialog(true)
+                reloadData()
+            }
+        }
+        updateChipSelection(currentType)
     }
 
     override fun initListeners() {
@@ -178,6 +191,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
                 it.tvTodayTotal.text = total.toString()
                 it.tvTodaySuccess.text = success.toString()
                 it.tvTodayFailed.text = failed.toString()
+                it.tvTodayRecordsCount.text = getString(R.string.records_count_fmt, total)
             }
         }
     }

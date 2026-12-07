@@ -106,11 +106,16 @@
     <string name="action_new_rule">+ 新建规则</string>
     <string name="action_new_sender">+ 新建通道</string>
     <string name="action_new_task">+ 新建任务</string>
-    <string name="nav_logs">日志</string>
+    <string name="nav_logs">首页</string>
     <string name="nav_rules">规则</string>
     <string name="nav_senders">通道</string>
     <string name="nav_tasks">任务</string>
     <string name="nav_settings">设置</string>
+    <string name="chip_sms">短信</string>
+    <string name="chip_call">通话</string>
+    <string name="chip_app">应用通知</string>
+    <string name="section_today">今天</string>
+    <string name="records_count_fmt">%d 条记录</string>
     <string name="overview_today_title">今日转发</string>
     <string name="overview_today_total">转发总量</string>
     <string name="overview_today_success">成功</string>
