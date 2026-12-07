@@ -213,32 +213,35 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
 
     override fun initTitle(): TitleBar? {
         titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar!!.setLeftImageResource(R.drawable.ic_action_menu)
+        titleBar!!.disableLeftView()
         titleBar!!.setTitle(R.string.menu_senders)
-        titleBar!!.setLeftClickListener { getContainer()?.openMenu() }
         titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_add) {
-            @SuppressLint("InflateParams")
             @SingleClick
             override fun performAction(view: View) {
-                val bottomSheet: View = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_sender_bottom_sheet, null)
-                val recyclerView: RecyclerView = bottomSheet.findViewById(R.id.recyclerView)
-
-                WidgetUtils.initGridRecyclerView(recyclerView, 4, DensityUtils.dp2px(1f))
-                val widgetItemAdapter = WidgetItemAdapter(SENDER_FRAGMENT_LIST)
-                widgetItemAdapter.setOnItemClickListener(that)
-                recyclerView.adapter = widgetItemAdapter
-
-                val bottomSheetCloseButton: XUIAlphaTextView = bottomSheet.findViewById(R.id.bottom_sheet_close_button)
-                bottomSheetCloseButton.setOnClickListener { dialog.dismiss() }
-
-                dialog.setContentView(bottomSheet)
-                dialog.setCancelable(true)
-                dialog.setCanceledOnTouchOutside(true)
-                dialog.show()
-                WidgetUtils.transparentBottomSheetDialogBackground(dialog)
+                showAddSenderSheet()
             }
         })
         return titleBar
+    }
+
+    @SuppressLint("InflateParams")
+    private fun showAddSenderSheet() {
+        val bottomSheet: View = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_sender_bottom_sheet, null)
+        val recyclerView: RecyclerView = bottomSheet.findViewById(R.id.recyclerView)
+
+        WidgetUtils.initGridRecyclerView(recyclerView, 4, DensityUtils.dp2px(1f))
+        val widgetItemAdapter = WidgetItemAdapter(SENDER_FRAGMENT_LIST)
+        widgetItemAdapter.setOnItemClickListener(that)
+        recyclerView.adapter = widgetItemAdapter
+
+        val bottomSheetCloseButton: XUIAlphaTextView = bottomSheet.findViewById(R.id.bottom_sheet_close_button)
+        bottomSheetCloseButton.setOnClickListener { dialog.dismiss() }
+
+        dialog.setContentView(bottomSheet)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(true)
+        dialog.show()
+        WidgetUtils.transparentBottomSheetDialogBackground(dialog)
     }
 
     private fun getContainer(): MainActivity? {
@@ -254,6 +257,8 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
         val viewPool = RecycledViewPool()
         binding!!.recyclerView.setRecycledViewPool(viewPool)
         viewPool.setMaxRecycledViews(0, 10)
+
+        binding!!.btnAddSender.setOnClickListener { showAddSenderSheet() }
 
         binding!!.tabBar.setTabTitles(getStringArray(R.array.status_param_option))
         binding!!.tabBar.setOnTabClickListener { _, position ->

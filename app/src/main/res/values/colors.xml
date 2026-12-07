@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <color name="colorPrimary">#299EE3</color>
-    <color name="colorPrimaryDark">#299EE3</color>
-    <color name="colorAccent">#299EE3</color>
+    <color name="colorPrimary">#0868AC</color>
+    <color name="colorPrimaryDark">#0868AC</color>
+    <color name="colorAccent">#0868AC</color>
+
+    <!-- 讯转 UI Design Tokens (Design.md) -->
+    <color name="ui_page_bg">#F5F7FB</color>
+    <color name="ui_surface">#FFFFFF</color>
+    <color name="ui_text_primary">#14243A</color>
+    <color name="ui_text_secondary">#53657C</color>
+    <color name="ui_brand_primary">#0868AC</color>
+    <color name="ui_brand_soft">#DCEFFF</color>
+    <color name="ui_overview_bg">#102E52</color>
+    <color name="ui_divider">#E8EEF5</color>
 
     <color name="config_color_select_bg">#FFF1F1F1</color>
 

@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/xui_config_color_white"
+    android:background="@color/ui_page_bg"
     android:orientation="vertical"
     tools:ignore="Overdraw">
 
@@ -12,24 +11,211 @@
         android:id="@id/fragment_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1" />
 
-    </FrameLayout>
-
-    <View style="@style/SeparatorStyle.Vertical" />
-
-    <com.google.android.material.tabs.TabLayout
-        android:id="@+id/tabs"
-        style="@style/TabLayoutStyle"
+    <View
         android:layout_width="match_parent"
-        android:layout_height="?attr/xui_actionbar_height"
+        android:layout_height="1dp"
+        android:background="@color/ui_divider" />
+
+    <!-- 五入口常驻底部导航栏（日志 / 规则 / 通道 / 任务 / 设置） -->
+    <LinearLayout
+        android:id="@+id/bottom_nav"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:background="@color/ui_surface"
+        android:baselineAligned="false"
         android:contentDescription="@string/description_navigation_main"
-        app:tabBackground="@null"
-        app:tabGravity="fill"
-        app:tabIndicatorColor="@color/xui_config_color_transparent"
-        app:tabMinWidth="300dp"
-        app:tabMode="fixed"
-        app:tabPaddingTop="2dp"
-        app:tabTextAppearance="@style/TabText.Explain" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="6dp"
+        android:paddingVertical="4dp">
+
+        <LinearLayout
+            android:id="@+id/nav_logs"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/nav_logs_pill"
+                android:layout_width="48dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_nav_tab_pill">
+
+                <ImageView
+                    android:id="@+id/nav_logs_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/menu_logs"
+                    android:src="@drawable/ic_menu_logs" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/nav_logs_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/menu_logs"
+                android:textColor="@color/ui_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_rules"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/nav_rules_pill"
+                android:layout_width="48dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_nav_tab_pill">
+
+                <ImageView
+                    android:id="@+id/nav_rules_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/menu_rules"
+                    android:src="@drawable/ic_menu_rule" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/nav_rules_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/menu_rules"
+                android:textColor="@color/ui_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_senders"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/nav_senders_pill"
+                android:layout_width="48dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_nav_tab_pill">
+
+                <ImageView
+                    android:id="@+id/nav_senders_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/menu_senders"
+                    android:src="@drawable/ic_menu_send" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/nav_senders_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/menu_senders"
+                android:textColor="@color/ui_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_tasks"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/nav_tasks_pill"
+                android:layout_width="48dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_nav_tab_pill">
+
+                <ImageView
+                    android:id="@+id/nav_tasks_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/menu_tasks"
+                    android:src="@drawable/ic_menu_task" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/nav_tasks_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/menu_tasks"
+                android:textColor="@color/ui_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/nav_settings"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:id="@+id/nav_settings_pill"
+                android:layout_width="48dp"
+                android:layout_height="28dp"
+                android:background="@drawable/bg_nav_tab_pill">
+
+                <ImageView
+                    android:id="@+id/nav_settings_icon"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@string/menu_settings"
+                    android:src="@drawable/ic_menu_settings" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/nav_settings_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="@string/menu_settings"
+                android:textColor="@color/ui_text_secondary"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+    </LinearLayout>
 
 </LinearLayout>

@@ -51,6 +51,7 @@ class TasksFragment : BaseFragment<FragmentTasksBinding?>(), TaskPagingAdapter.O
 
     override fun initTitle(): TitleBar? {
         titleBar = super.initTitle()!!.setImmersive(false)
+        titleBar!!.disableLeftView()
         titleBar!!.setTitle(R.string.menu_tasks)
         titleBar!!.setActionTextColor(ThemeUtils.resolveColor(context, R.attr.colorAccent))
         titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_add) {
@@ -71,6 +72,10 @@ class TasksFragment : BaseFragment<FragmentTasksBinding?>(), TaskPagingAdapter.O
         val viewPool = RecycledViewPool()
         binding!!.recyclerView.setRecycledViewPool(viewPool)
         viewPool.setMaxRecycledViews(0, 10)
+
+        binding!!.btnAddTask.setOnClickListener {
+            openNewPage(TasksEditFragment::class.java)
+        }
 
         binding!!.tabBar.setTabTitles(getStringArray(R.array.task_type_option))
         binding!!.tabBar.setOnTabClickListener { _, position ->

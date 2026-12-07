@@ -34,6 +34,7 @@ import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.adapter.spinner.AppListAdapterItem
 import cn.ppps.forwarder.adapter.spinner.AppListSpinnerAdapter
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.webview.AgentWebActivity
 import cn.ppps.forwarder.databinding.FragmentSettingsBinding
 import cn.ppps.forwarder.entity.SimInfo
 import cn.ppps.forwarder.fragment.client.CloneFragment
@@ -111,9 +112,8 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     override fun initTitle(): TitleBar? {
         titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar!!.setLeftImageResource(R.drawable.ic_action_menu)
+        titleBar!!.disableLeftView()
         titleBar!!.setTitle(R.string.menu_settings)
-        titleBar!!.setLeftClickListener { getContainer()?.openMenu() }
         titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_menu_notifications_white) {
             @SingleClick
             override fun performAction(view: View) {
@@ -224,6 +224,12 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
     }
 
     override fun initListeners() {
+        binding!!.itemEntryServer.setOnClickListener(this)
+        binding!!.itemEntryClient.setOnClickListener(this)
+        binding!!.itemEntryFrpc.setOnClickListener(this)
+        binding!!.itemEntryApps.setOnClickListener(this)
+        binding!!.itemEntryHelp.setOnClickListener(this)
+        binding!!.itemEntryAbout.setOnClickListener(this)
         binding!!.btnSilentPeriod.setOnClickListener(this)
         binding!!.btnExtraDeviceMark.setOnClickListener(this)
         binding!!.btnExtraSim1.setOnClickListener(this)
@@ -238,6 +244,13 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
     @SingleClick
     override fun onClick(v: View) {
         when (v.id) {
+            R.id.item_entry_server -> openNewPage(ServerFragment::class.java)
+            R.id.item_entry_client -> openNewPage(ClientFragment::class.java)
+            R.id.item_entry_frpc -> getContainer()?.openFrpcPage()
+            R.id.item_entry_apps -> getContainer()?.openAppListPage()
+            R.id.item_entry_help -> AgentWebActivity.goWeb(requireContext(), getString(R.string.url_help))
+            R.id.item_entry_about -> openNewPage(AboutFragment::class.java)
+
             R.id.btn_silent_period -> {
                 OptionsPickerBuilder(context, OnOptionsSelectListener { _: View?, options1: Int, options2: Int, _: Int ->
                     SettingUtils.silentPeriodStart = options1
