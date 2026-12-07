@@ -193,23 +193,12 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
             tab.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
 
-        updateStatusBarForTab(index)
-
         // 无左右滑动动画，切换 TabItem 直接进入对应页面
         openPage(
             CoreSwitchBean(navTabs[index].pageClass)
                 .setAddToBackStack(false)
                 .setAnim(CoreAnim.none)
         )
-    }
-
-    private fun updateStatusBarForTab(index: Int) {
-        val isLightHeader = index == 0
-        window.statusBarColor = ContextCompat.getColor(
-            this,
-            if (isLightHeader) R.color.ui_page_bg else R.color.ui_brand_primary
-        )
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = isLightHeader
     }
 
     private fun initData() {

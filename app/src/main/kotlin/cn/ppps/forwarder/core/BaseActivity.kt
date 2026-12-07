@@ -4,7 +4,10 @@ import android.content.Context
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.viewbinding.ViewBinding
+import cn.ppps.forwarder.R
 import com.hjq.language.MultiLanguages
 import cn.ppps.forwarder.utils.EVENT_TOAST_ERROR
 import cn.ppps.forwarder.utils.EVENT_TOAST_INFO
@@ -83,9 +86,12 @@ open class BaseActivity<Binding : ViewBinding?> : XPageActivity() {
     }
 
     /**
-     * 初始化状态栏的样式
+     * 初始化状态栏的样式：全局统一浅灰蓝底 + 深色状态栏图标，与首页及所有二/三级页面 Header 保持一致
      */
-    protected open fun initStatusBarStyle() {}
+    protected open fun initStatusBarStyle() {
+        window.statusBarColor = ContextCompat.getColor(this, R.color.ui_page_bg)
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = true
+    }
 
     /**
      * 打开fragment

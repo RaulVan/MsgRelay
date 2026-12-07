@@ -2,14 +2,20 @@ package cn.ppps.forwarder.core
 
 import android.app.Activity
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
 import androidx.viewbinding.ViewBinding
 import cn.ppps.forwarder.App
+import cn.ppps.forwarder.R
 import cn.ppps.forwarder.core.http.loader.ProgressLoader
 import com.xuexiang.xhttp2.subsciber.impl.IProgressLoader
 import com.xuexiang.xpage.base.XPageActivity
@@ -69,9 +75,38 @@ abstract class BaseFragment<Binding : ViewBinding?> : XPageFragment() {
 
     override fun initPage() {
         activity = getActivity()
-        initTitle()
+        initTitle()?.let { applyLightHeaderStyle(it) }
         initViews()
         initListeners()
+    }
+
+    /**
+     * 全局统一浅灰蓝 Header 样式：浅灰蓝底 #F5F7FB + 深色标题与左右图标，保留原有全部操作按钮
+     */
+    private fun applyLightHeaderStyle(titleBar: TitleBar) {
+        val ctx = context ?: return
+        val bgColor = ContextCompat.getColor(ctx, R.color.ui_page_bg)
+        val inkColor = ContextCompat.getColor(ctx, R.color.ui_text_primary)
+        titleBar.setBackgroundColor(bgColor)
+        titleBar.setTitleColor(inkColor)
+        titleBar.setLeftTextColor(inkColor)
+        titleBar.setActionTextColor(ContextCompat.getColor(ctx, R.color.ui_brand_primary))
+        tintTitleBarIcons(titleBar, inkColor)
+    }
+
+    private fun tintTitleBarIcons(view: View, tintColor: Int) {
+        when (view) {
+            is ImageView -> ImageViewCompat.setImageTintList(view, ColorStateList.valueOf(tintColor))
+            is TextView -> {
+                view.compoundDrawablesRelative.forEach { it?.setTint(tintColor) }
+                view.compoundDrawables.forEach { it?.setTint(tintColor) }
+            }
+            is ViewGroup -> {
+                for (i in 0 until view.childCount) {
+                    tintTitleBarIcons(view.getChildAt(i), tintColor)
+                }
+            }
+        }
     }
 
     protected open fun initTitle(): TitleBar? {
