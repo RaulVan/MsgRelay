@@ -8,6 +8,50 @@
     android:orientation="vertical"
     tools:ignore="Overdraw">
 
+    <!-- 浅蓝摘要卡（Design.md: #E7F1FC, radius 20dp） -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/bg_mini_summary"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="14dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:contentDescription="@string/summary_senders_title"
+            android:src="@drawable/ic_menu_send"
+            app:tint="@color/ui_mini_summary_ink" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/summary_senders_title"
+                android:textColor="@color/ui_mini_summary_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/summary_senders_desc"
+                android:textColor="@color/ui_text_secondary"
+                android:textSize="13sp" />
+        </LinearLayout>
+    </LinearLayout>
+
     <com.xuexiang.xui.widget.tabbar.EasyIndicator
         android:id="@+id/tabBar"
         android:layout_width="match_parent"

@@ -20,6 +20,7 @@ import cn.ppps.forwarder.R
 import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.adapter.MsgPagingAdapter
 import cn.ppps.forwarder.core.BaseFragment
+import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.entity.LogsDetail
 import cn.ppps.forwarder.database.entity.MsgAndLogs
 import cn.ppps.forwarder.database.entity.Rule
@@ -43,8 +44,11 @@ import com.xuexiang.xutil.data.DateUtils
 import com.xuexiang.xutil.resource.ResUtils.getColors
 import com.xuexiang.xutil.resource.ResUtils.getStringArray
 import com.xuexiang.xutil.tip.ToastUtils
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Calendar
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -149,7 +153,33 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
             viewModel.setType(currentType).setFilter(currentFilter)
             adapter.refresh()
+            refreshTodayOverview()
             refreshLayout.finishRefresh()
+        }
+
+        refreshTodayOverview()
+    }
+
+    private fun refreshTodayOverview() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            val startOfDay = Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            val (total, success, failed) = withContext(Dispatchers.IO) {
+                Triple(
+                    Core.logs.countSince(startOfDay),
+                    Core.logs.countSinceByStatus(startOfDay, 2),
+                    Core.logs.countSinceByStatus(startOfDay, 0),
+                )
+            }
+            binding?.let {
+                it.tvTodayTotal.text = total.toString()
+                it.tvTodaySuccess.text = success.toString()
+                it.tvTodayFailed.text = failed.toString()
+            }
         }
     }
 

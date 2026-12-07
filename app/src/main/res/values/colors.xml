@@ -4,7 +4,7 @@
     <color name="colorPrimaryDark">#0868AC</color>
     <color name="colorAccent">#0868AC</color>
 
-    <!-- 讯转 UI Design Tokens (Design.md) -->
+    <!-- 讯转 UI Design Tokens (Design.md / prototype.css) -->
     <color name="ui_page_bg">#F5F7FB</color>
     <color name="ui_surface">#FFFFFF</color>
     <color name="ui_text_primary">#14243A</color>
@@ -12,7 +12,16 @@
     <color name="ui_brand_primary">#0868AC</color>
     <color name="ui_brand_soft">#DCEFFF</color>
     <color name="ui_overview_bg">#102E52</color>
-    <color name="ui_divider">#E8EEF5</color>
+    <color name="ui_overview_muted">#D1E3FB</color>
+    <color name="ui_overview_fail">#FFCEAB</color>
+    <color name="ui_overview_divider">#4A9EBDE6</color>
+    <color name="ui_mini_summary_bg">#E7F1FC</color>
+    <color name="ui_mini_summary_ink">#104875</color>
+    <color name="ui_divider">#DBE3EE</color>
+    <color name="ui_success">#14664F</color>
+    <color name="ui_success_bg">#E3F5ED</color>
+    <color name="ui_error">#974026</color>
+    <color name="ui_error_bg">#FFF0E9</color>
 
     <color name="config_color_select_bg">#FFF1F1F1</color>
 

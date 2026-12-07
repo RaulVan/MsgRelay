@@ -65,6 +65,12 @@ interface LogsDao {
     @Query("SELECT count(*) FROM Logs where type=:type and forward_status=:forwardStatus")
     fun count(type: String, forwardStatus: Int): Single<Int>
 
+    @Query("SELECT count(*) FROM Logs WHERE time >= :startTime")
+    suspend fun countSince(startTime: Long): Int
+
+    @Query("SELECT count(*) FROM Logs WHERE time >= :startTime AND forward_status = :forwardStatus")
+    suspend fun countSinceByStatus(startTime: Long, forwardStatus: Int): Int
+
     @Transaction
     @Query("SELECT * FROM Logs WHERE type = :type ORDER BY id DESC")
     fun pagingSource(type: String): PagingSource<Int, LogsAndRuleAndSender>
