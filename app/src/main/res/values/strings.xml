@@ -106,6 +106,11 @@
     <string name="action_new_rule">+ 新建规则</string>
     <string name="action_new_sender">+ 新建通道</string>
     <string name="action_new_task">+ 新建任务</string>
+    <string name="nav_logs">日志</string>
+    <string name="nav_rules">规则</string>
+    <string name="nav_senders">通道</string>
+    <string name="nav_tasks">任务</string>
+    <string name="nav_settings">设置</string>
 
     <string name="about_app_version">软件版本：%s</string>
     <string name="about_app_version_tips" formatted="false">版本名称：%s\n版本代码：%s\n构建时间：%s\nGit提交ID：%s</string>

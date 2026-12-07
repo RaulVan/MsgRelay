@@ -63,7 +63,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="@string/menu_logs"
+                android:text="@string/nav_logs"
                 android:textColor="@color/ui_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -100,7 +100,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="@string/menu_rules"
+                android:text="@string/nav_rules"
                 android:textColor="@color/ui_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -137,7 +137,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="@string/menu_senders"
+                android:text="@string/nav_senders"
                 android:textColor="@color/ui_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -174,7 +174,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="@string/menu_tasks"
+                android:text="@string/nav_tasks"
                 android:textColor="@color/ui_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -211,7 +211,7 @@
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:text="@string/menu_settings"
+                android:text="@string/nav_settings"
                 android:textColor="@color/ui_text_secondary"
                 android:textSize="11sp" />
         </LinearLayout>
