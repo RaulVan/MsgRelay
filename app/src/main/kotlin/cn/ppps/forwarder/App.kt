@@ -12,10 +12,10 @@ import android.location.Geocoder
 import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.SystemClock
 import androidx.lifecycle.MutableLiveData
 import androidx.multidex.MultiDex
 import androidx.work.Configuration
-import androidx.work.WorkManager
 import cn.ppps.forwarder.activity.MainActivity
 import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.AppDatabase
@@ -46,10 +46,10 @@ import cn.ppps.forwarder.utils.HistoryUtils
 import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.ProximitySensorScreenHelper
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SecurityDefaults
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SharedPreference
-import cn.ppps.forwarder.utils.sdkinit.UMengInit
 import cn.ppps.forwarder.utils.sdkinit.XBasicLibInit
 import cn.ppps.forwarder.utils.sdkinit.XUpdateInit
 import cn.ppps.forwarder.utils.tinker.TinkerLoadLibrary
@@ -61,10 +61,7 @@ import com.hjq.language.OnLanguageListener
 import com.king.location.LocationClient
 import com.xuexiang.xutil.file.FileUtils
 import frpclib.Frpclib
-import io.reactivex.Observable
-import io.reactivex.android.schedulers.AndroidSchedulers
 import io.reactivex.disposables.Disposable
-import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import java.io.BufferedWriter
@@ -75,7 +72,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.TimeUnit
 
 @Suppress("DEPRECATION")
 class App : Application(), CactusCallback, Configuration.Provider by Core {
@@ -130,8 +126,11 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         val mEndDate = MutableLiveData<String>() //结束时间
         val mLastTimer = MutableLiveData<String>() //上次存活时间
         val mTimer = MutableLiveData<String>() //存活时间
-        val mStatus = MutableLiveData<Boolean>().apply { value = true } //运行状态
+        val mStatus = MutableLiveData(true) //运行状态
         var mDisposable: Disposable? = null
+        private var cactusStartElapsedMs: Long = 0L
+        private var cactusBaseTimerSec: Long = 0L
+        private var dynamicReceiversRegistered = false
 
         //Location相关
         val LocationClient by lazy { LocationClient(context) }
@@ -184,8 +183,11 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
             //纯客户端模式
             if (SettingUtils.enablePureClientMode) return
 
-            //初始化WorkManager
-            WorkManager.initialize(this, Configuration.Builder().build())
+            // WorkManager 已通过 App 实现的 Configuration.Provider by Core 按需自动初始化，
+            // 移除原先的 WorkManager.initialize(this, Configuration.Builder().build())，避免覆盖 Core 的协程执行器配置
+
+            // 预热规则、发送通道与自动任务内存快照缓存
+            RuleAndTaskCache.init(this)
 
             //动态加载FrpcLib
             val libPath = filesDir.absolutePath + "/libs"
@@ -223,49 +225,48 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
                 startService(locationServiceIntent)
             }
 
-            //监听电量&充电状态变化
-            val batteryReceiver = BatteryReceiver()
-            val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
-            registerReceiver(batteryReceiver, batteryFilter)
+            // 单例动态注册状态广播（Manifest 已移除静态重复声明，避免双重触发）
+            if (!dynamicReceiversRegistered) {
+                dynamicReceiversRegistered = true
 
-            //监听蓝牙状态变化
-            val bluetoothReceiver = BluetoothReceiver()
-            val filter = IntentFilter().apply {
-                addAction(BluetoothDevice.ACTION_FOUND)
-                addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
-                addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-                addAction(BluetoothAdapter.ACTION_SCAN_MODE_CHANGED)
-                addAction(BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED)
-                addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
-                addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-                addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-                addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                //监听电量&充电状态变化
+                registerReceiver(BatteryReceiver(), IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+
+                //监听蓝牙状态变化
+                val bluetoothFilter = IntentFilter().apply {
+                    addAction(BluetoothDevice.ACTION_FOUND)
+                    addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+                    addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
+                    addAction(BluetoothAdapter.ACTION_SCAN_MODE_CHANGED)
+                    addAction(BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED)
+                    addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
+                    addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+                    addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
+                    addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
+                }
+                registerReceiver(BluetoothReceiver(), bluetoothFilter)
+
+                //监听网络变化
+                val networkFilter = IntentFilter().apply {
+                    addAction(ConnectivityManager.CONNECTIVITY_ACTION)
+                    addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                    addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
+                }
+                registerReceiver(NetworkChangeReceiver(), networkFilter)
+
+                //监听锁屏&解锁
+                val lockScreenFilter = IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                    addAction(Intent.ACTION_USER_PRESENT)
+                }
+                registerReceiver(LockScreenReceiver(), lockScreenFilter)
             }
-            registerReceiver(bluetoothReceiver, filter)
-            if (SettingUtils.enableBluetooth) {
+            if (SettingUtils.enableBluetooth && RuleAndTaskCache.hasActiveTask(cn.ppps.forwarder.utils.TASK_CONDITION_BLUETOOTH)) {
                 val bluetoothScanServiceIntent = Intent(this, BluetoothScanService::class.java)
                 bluetoothScanServiceIntent.action = ACTION_START
                 startService(bluetoothScanServiceIntent)
             }
-
-            //监听网络变化
-            val networkReceiver = NetworkChangeReceiver()
-            val networkFilter = IntentFilter().apply {
-                addAction(ConnectivityManager.CONNECTIVITY_ACTION)
-                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
-                addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
-                //addAction("android.intent.action.DATA_CONNECTION_STATE_CHANGED")
-            }
-            registerReceiver(networkReceiver, networkFilter)
-
-            //监听锁屏&解锁
-            val lockScreenReceiver = LockScreenReceiver()
-            val lockScreenFilter = IntentFilter().apply {
-                addAction(Intent.ACTION_SCREEN_OFF)
-                addAction(Intent.ACTION_SCREEN_ON)
-                addAction(Intent.ACTION_USER_PRESENT)
-            }
-            registerReceiver(lockScreenReceiver, lockScreenFilter)
             //靠近听筒关屏
             ProximitySensorScreenHelper.refresh(this)
             //Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
@@ -297,7 +298,7 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
                         setMusicId(R.raw.silence)
                         //设置音乐间隔时间，时间间隔越长，越省电
                         setMusicInterval(SettingUtils.musicInterval.toLong())
-                        isDebug(true)
+                        isDebug(isDebug)
                     }
                     //是否可以使用一像素，默认可以使用，只有在android p以下可以使用
                     if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && SettingUtils.enableOnePixelActivity) {
@@ -341,8 +342,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         HistoryUtils.init(applicationContext)
         // 版本更新初始化
         XUpdateInit.init(this)
-        // 运营统计数据
-        UMengInit.init(this)
         // 初始化语种切换框架
         MultiLanguages.init(this)
         // 设置语种变化监听器
@@ -370,30 +369,32 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
     override fun doWork(times: Int) {
         Log.d(TAG, "doWork:$times")
         mStatus.postValue(true)
-        val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-        dateFormat.timeZone = TimeZone.getTimeZone("GMT+00:00")
+        val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("GMT+00:00")
+        }
         var oldTimer = CactusSave.timer
         if (times == 1) {
             CactusSave.lastTimer = oldTimer
             CactusSave.endDate = CactusSave.date
             oldTimer = 0L
         }
+        cactusBaseTimerSec = oldTimer
+        cactusStartElapsedMs = SystemClock.elapsedRealtime()
         mLastTimer.postValue(dateFormat.format(Date(CactusSave.lastTimer * 1000)))
         mEndDate.postValue(CactusSave.endDate)
-        mDisposable = Observable.interval(1, TimeUnit.SECONDS).map {
-            oldTimer + it
-        }.subscribeOn(Schedulers.io()).observeOn(AndroidSchedulers.mainThread()).subscribe { aLong ->
-            CactusSave.timer = aLong
-            CactusSave.date = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).run {
-                format(Date())
-            }
-            mTimer.value = dateFormat.format(Date(aLong * 1000))
-        }
+        mTimer.postValue(dateFormat.format(Date(oldTimer * 1000)))
+        // 移除原先 1Hz 的 Observable.interval(1, TimeUnit.SECONDS) 死循环写盘定时器（每天省去 17.28 万次 SharedPreferences 写入）
     }
 
     override fun onStop() {
         Log.d(TAG, "onStop")
         mStatus.postValue(false)
+        if (cactusStartElapsedMs > 0L) {
+            val elapsedSec = (SystemClock.elapsedRealtime() - cactusStartElapsedMs) / 1000L
+            CactusSave.timer = cactusBaseTimerSec + elapsedSec
+            CactusSave.date = RuleAndTaskCache.formatDate(Date())
+            cactusStartElapsedMs = 0L
+        }
         mDisposable?.apply {
             if (!isDisposed) {
                 dispose()

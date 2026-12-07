@@ -7,8 +7,8 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
@@ -54,8 +54,7 @@ import io.reactivex.disposables.CompositeDisposable
 import io.reactivex.disposables.Disposable
 import io.reactivex.schedulers.Schedulers
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import java.io.File
 
 @SuppressLint("SimpleDateFormat")
@@ -64,6 +63,8 @@ class ForegroundService : Service() {
 
     private val TAG: String = ForegroundService::class.java.simpleName
     private var notificationManager: NotificationManager? = null
+    private var defaultLargeIcon: Bitmap? = null
+    private var alarmLargeIcon: Bitmap? = null
 
     private val compositeDisposable = CompositeDisposable()
     private val frpcObserver = Observer { uid: String ->
@@ -275,7 +276,8 @@ class ForegroundService : Service() {
             }
 
             //启动定时任务
-            GlobalScope.async(Dispatchers.IO) {
+            val appScope = (application as App).applicationScope
+            appScope.launch(Dispatchers.IO) {
                 val taskList = Core.task.getByType(TASK_CONDITION_CRON)
                 taskList.forEach { task ->
                     Log.d(TAG, "task = $task")
@@ -295,17 +297,17 @@ class ForegroundService : Service() {
                 //监听Frpc启动指令
                 LiveEventBus.get(INTENT_FRPC_APPLY_FILE, String::class.java).observeForever(frpcObserver)
                 //自启动的Frpc
-                GlobalScope.async(Dispatchers.IO) {
+                appScope.launch(Dispatchers.IO) {
                     val frpcList = Core.frpc.getAutorun()
 
                     if (frpcList.isEmpty()) {
                         Log.d(TAG, "没有自启动的Frpc")
-                        return@async
+                        return@launch
                     }
 
                     for (frpc in frpcList) {
                         Log.d(TAG, "自启动的Frpc: $frpc")
-                        GlobalScope.async(Dispatchers.IO) {
+                        appScope.launch(Dispatchers.IO) {
                             val error = Frpclib.runContent(frpc.uid, frpc.config)
                             Log.d(TAG, "自启动的Frpc: uid=${frpc.uid}, error=$error")
                             if (!TextUtils.isEmpty(error)) {
@@ -349,16 +351,16 @@ class ForegroundService : Service() {
     private fun createNotificationChannel() {
         notificationManager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val importance = NotificationManager.IMPORTANCE_HIGH
-            val notificationChannel = NotificationChannel(FRONT_CHANNEL_ID, FRONT_CHANNEL_NAME, importance)
-            notificationChannel.description = getString(R.string.notification_content)
-            notificationChannel.enableLights(true)
-            notificationChannel.lightColor = Color.GREEN
-            notificationChannel.vibrationPattern = longArrayOf(0, 1000, 500, 1000)
-            notificationChannel.enableVibration(true)
-            if (notificationManager != null) {
-                notificationManager!!.createNotificationChannel(notificationChannel)
+            // 常驻后台服务通知采用静默低打扰级别，避免通知文本更新时触发震动、提示音或呼吸灯耗电
+            val importance = NotificationManager.IMPORTANCE_LOW
+            val notificationChannel = NotificationChannel(FRONT_CHANNEL_ID, FRONT_CHANNEL_NAME, importance).apply {
+                description = getString(R.string.notification_content)
+                enableLights(false)
+                enableVibration(false)
+                setSound(null, null)
+                setShowBadge(false)
             }
+            notificationManager?.createNotificationChannel(notificationChannel)
         }
     }
 
@@ -375,12 +377,17 @@ class ForegroundService : Service() {
 
         val builder = NotificationCompat.Builder(this, FRONT_CHANNEL_ID).setContentTitle(getString(R.string.app_name)).setContentText(content).setSmallIcon(R.drawable.ic_forwarder).setContentIntent(pendingIntent).setWhen(System.currentTimeMillis())
 
-        // 设置大图标（可选）
-        if (largeIconResId != null) {
-            builder.setLargeIcon(BitmapFactory.decodeResource(resources, largeIconResId))
+        // 缓存复用大图标 Bitmap，避免每次更新通知重新解码资源
+        val largeBitmap = if (largeIconResId != null) {
+            if (largeIconResId == R.drawable.auto_task_icon_alarm) {
+                alarmLargeIcon ?: BitmapFactory.decodeResource(resources, largeIconResId).also { alarmLargeIcon = it }
+            } else {
+                BitmapFactory.decodeResource(resources, largeIconResId)
+            }
         } else {
-            builder.setLargeIcon(BitmapFactory.decodeResource(resources, R.drawable.ic_menu_frpc))
+            defaultLargeIcon ?: BitmapFactory.decodeResource(resources, R.drawable.ic_menu_frpc).also { defaultLargeIcon = it }
         }
+        builder.setLargeIcon(largeBitmap)
 
         // 添加停止按钮（可选）
         if (showStopButton) {

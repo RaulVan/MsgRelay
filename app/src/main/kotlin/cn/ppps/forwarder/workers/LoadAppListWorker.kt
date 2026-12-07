@@ -7,6 +7,7 @@ import cn.ppps.forwarder.App
 import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.EVENT_LOAD_APP_LIST
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import com.jeremyliao.liveeventbus.LiveEventBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,6 +37,7 @@ class LoadAppListWorker(context: Context, params: WorkerParameters) : CoroutineW
             }
             App.UserAppList.sortBy { appInfo -> appInfo.name }
             App.SystemAppList.sortBy { appInfo -> appInfo.name }
+            RuleAndTaskCache.rebuildAppNameMap(App.UserAppList, App.SystemAppList)
 
             LiveEventBus.get(EVENT_LOAD_APP_LIST, String::class.java).post("finish")
             App.LoadingAppList = false

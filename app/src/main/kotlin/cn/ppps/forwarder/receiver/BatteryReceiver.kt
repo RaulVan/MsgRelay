@@ -8,8 +8,8 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import cn.ppps.forwarder.utils.BatteryUtils
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.TASK_CONDITION_BATTERY
 import cn.ppps.forwarder.utils.TASK_CONDITION_CHARGE
 import cn.ppps.forwarder.utils.TaskWorker
@@ -22,19 +22,17 @@ class BatteryReceiver : BroadcastReceiver() {
     private val TAG: String = BatteryReceiver::class.java.simpleName
 
     override fun onReceive(context: Context?, intent: Intent?) {
-
         if (context == null || intent?.action != Intent.ACTION_BATTERY_CHANGED) return
 
-        val batteryInfo = BatteryUtils.getBatteryInfo(intent).toString()
-        TaskUtils.batteryInfo = batteryInfo
-
+        // 纯内存记录数值快照（<1μs，零字符串拼接、零 SharedPreferences 磁盘写入）
         val levelNew = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
         val levelOld = TaskUtils.batteryLevel
         val isLevelChanged = levelNew != levelOld
         TaskUtils.batteryLevel = levelNew
 
-        val scale: Int = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-        TaskUtils.batteryPct = levelNew.toFloat() / scale.toFloat() * 100
+        val scale: Int = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+        TaskUtils.batteryScale = scale
+        TaskUtils.batteryPct = levelNew.toFloat() / scale.toFloat() * 100f
 
         val pluggedNew: Int = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
         val pluggedOld = TaskUtils.batteryPlugged
@@ -49,8 +47,10 @@ class BatteryReceiver : BroadcastReceiver() {
         val voltage: Int = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
         TaskUtils.batteryVoltage = voltage
 
-        //EXTRA_TEMPERATURE 单位为 0.1℃，换算为 ℃
-        val temperature: Int = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10
+        // EXTRA_TEMPERATURE 单位为 0.1℃，保留原始值供精确格式化，同时换算整数 ℃ 供任务条件判断
+        val tempRaw: Int = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+        TaskUtils.batteryTemperatureRaw = tempRaw
+        val temperature: Int = tempRaw / 10
         TaskUtils.batteryTemperature = temperature
 
         val healthNew: Int = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
@@ -58,9 +58,9 @@ class BatteryReceiver : BroadcastReceiver() {
         val isHealthChanged = healthNew != healthOld
         TaskUtils.batteryHealth = healthNew
 
-        //电量改变
-        if (isLevelChanged) {
-            Log.d(TAG, "电量改变")
+        // 1. 电量百分比改变：仅当存在启用中的"电量提醒"自动任务时才入队，消除无任务空转
+        if (isLevelChanged && levelOld > 0 && RuleAndTaskCache.hasActiveTask(TASK_CONDITION_BATTERY)) {
+            Log.d(TAG, "电量改变: $levelOld -> $levelNew")
             val request = OneTimeWorkRequestBuilder<BatteryWorker>().setInputData(
                 workDataOf(
                     TaskWorker.CONDITION_TYPE to TASK_CONDITION_BATTERY,
@@ -69,11 +69,18 @@ class BatteryReceiver : BroadcastReceiver() {
                     "level_old" to levelOld,
                 )
             ).build()
-            WorkManager.getInstance(context).enqueue(request)
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "BatteryLevelTask",
+                ExistingWorkPolicy.REPLACE,
+                request
+            )
         }
 
-        //充电状态改变（含电池健康度变化）
-        if (isPluggedChanged || isStatusChanged || isHealthChanged) {
+        // 2. 充电状态改变：仅当存在启用中的"充电状态"自动任务时才入队，且移除原版主线程 .get() 阻塞查询
+        if ((isPluggedChanged || isStatusChanged || isHealthChanged)
+            && statusOld != -1
+            && RuleAndTaskCache.hasActiveTask(TASK_CONDITION_CHARGE)
+        ) {
             Log.d(TAG, "充电状态改变")
             val inputData = workDataOf(
                 TaskWorker.CONDITION_TYPE to TASK_CONDITION_CHARGE,
@@ -86,21 +93,15 @@ class BatteryReceiver : BroadcastReceiver() {
                 "voltage" to voltage,
                 "temperature" to temperature,
             )
-            // 使用 hashcode 生成唯一的标识符
-            val inputDataHash = inputData.hashCode().toString()
-            // 检查是否已经存在具有相同输入数据的工作
-            val existingWorkPolicy = if (WorkManager.getInstance(context).getWorkInfosByTag(inputDataHash).get().isEmpty()) {
-                ExistingWorkPolicy.REPLACE
-            } else {
-                ExistingWorkPolicy.KEEP
-            }
+            val uniqueKey = "BatteryChargeTask_${statusNew}_${pluggedNew}_${healthNew}"
             val request = OneTimeWorkRequestBuilder<BatteryWorker>()
                 .setInputData(inputData)
-                .addTag(inputDataHash)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(inputDataHash, existingWorkPolicy, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                uniqueKey,
+                ExistingWorkPolicy.KEEP,
+                request
+            )
         }
-
     }
-
 }

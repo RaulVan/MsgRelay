@@ -4,12 +4,14 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.telephony.TelephonyManager
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.utils.DELAY_TIME_AFTER_SIM_READY
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TASK_CONDITION_SIM
 import cn.ppps.forwarder.utils.TaskWorker
@@ -63,6 +65,9 @@ class SimStateReceiver : BroadcastReceiver() {
 
         }
 
+        // 无 SIM 状态自动任务时不唤醒 WorkManager
+        if (!RuleAndTaskCache.hasActiveTask(TASK_CONDITION_SIM)) return
+
         //注意：SIM卡已准备就绪时，延迟5秒（给够搜索信号时间）才执行任务
         val request = OneTimeWorkRequestBuilder<SimWorker>()
             .setInitialDelay(duration, TimeUnit.MILLISECONDS)
@@ -72,7 +77,11 @@ class SimStateReceiver : BroadcastReceiver() {
                     TaskWorker.MSG to msg.toString().trimEnd(),
                 )
             ).build()
-        WorkManager.getInstance(context).enqueue(request)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "SimStateChangeTask",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
 }

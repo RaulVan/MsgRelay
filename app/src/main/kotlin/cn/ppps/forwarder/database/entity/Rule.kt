@@ -34,6 +34,7 @@ import cn.ppps.forwarder.utils.FILED_PHONE_NUM
 import cn.ppps.forwarder.utils.FILED_TRANSPOND_ALL
 import cn.ppps.forwarder.utils.FILED_UID
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.RuleLineUtils
 import cn.ppps.forwarder.utils.SENDER_LOGIC_UNTIL_FAIL
 import cn.ppps.forwarder.utils.SENDER_LOGIC_UNTIL_SUCCESS
@@ -59,7 +60,8 @@ import java.util.regex.PatternSyntaxException
     indices = [
         Index(value = ["id"], unique = true),
         Index(value = ["sender_id"]),
-        Index(value = ["sender_list"])
+        Index(value = ["sender_list"]),
+        Index(name = "index_Rule_type_status_sim_slot", value = ["type", "status", "sim_slot"]),
     ]
 )
 @TypeConverters(ConvertersSenderList::class)
@@ -237,7 +239,7 @@ data class Rule(
                 else -> {}
             }
         }
-        Log.i(TAG, "rule:$this checkMsg:$msg checked:$mixChecked")
+        if (App.isDebug) Log.i(TAG, "rule:$this checkMsg:$msg checked:$mixChecked")
         return mixChecked
     }
 
@@ -254,11 +256,10 @@ data class Rule(
                 CHECK_START_WITH -> msgValue.startsWith(condition)
                 CHECK_END_WITH -> msgValue.endsWith(condition)
                 CHECK_REGEX -> try {
-                    val pattern = Pattern.compile(condition, Pattern.CASE_INSENSITIVE)
-                    val matcher = pattern.matcher(msgValue)
-                    matcher.find()
+                    val pattern = RuleAndTaskCache.getIgnoreCasePattern(condition)
+                    pattern.matcher(msgValue).find()
                 } catch (e: PatternSyntaxException) {
-                    Log.i(TAG, "PatternSyntaxException: ${e.description}, Index: ${e.index}, Message: ${e.message}, Pattern: ${e.pattern}")
+                    Log.w(TAG, "PatternSyntaxException: ${e.description}, Index: ${e.index}, Message: ${e.message}, Pattern: ${e.pattern}")
                     false
                 }
 
@@ -284,7 +285,7 @@ data class Rule(
             evaluateCondition(value)
         }
 
-        Log.i(TAG, "checkValue $msgValue $check $value checked:$checked")
+        if (App.isDebug) Log.i(TAG, "checkValue $msgValue $check $value checked:$checked")
         return checked
     }
 

@@ -264,37 +264,7 @@
             </intent-filter>
         </service>
 
-        <receiver
-            android:name=".receiver.BatteryReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.BATTERY_CHANGED" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name=".receiver.BluetoothReceiver"
-            android:exported="true">
-            <intent-filter>
-                <!-- 蓝牙设备发现 -->
-                <action android:name="android.bluetooth.device.action.FOUND" />
-                <!-- 蓝牙扫描完成 -->
-                <action android:name="android.bluetooth.adapter.action.DISCOVERY_FINISHED" />
-                <!-- 蓝牙状态改变 -->
-                <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
-                <!-- 蓝牙扫描模式改变 -->
-                <action android:name="android.bluetooth.adapter.action.SCAN_MODE_CHANGED" />
-                <!-- 本地蓝牙名称改变 -->
-                <action android:name="android.bluetooth.adapter.action.LOCAL_NAME_CHANGED" />
-                <!-- 蓝牙连接状态改变 -->
-                <action android:name="android.bluetooth.adapter.action.CONNECTION_STATE_CHANGED" />
-                <!-- 蓝牙设备配对状态改变 -->
-                <action android:name="android.bluetooth.device.action.BOND_STATE_CHANGED" />
-                <!-- 蓝牙设备连接 -->
-                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
-                <!-- 蓝牙设备断开连接 -->
-                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
-            </intent-filter>
-        </receiver>
+        <!-- BatteryReceiver / BluetoothReceiver / LockScreenReceiver / NetworkChangeReceiver 统一由 App.onCreate 单例动态注册，避免静态+动态双重触发 -->
         <receiver
             android:name=".receiver.BootCompletedReceiver"
             android:defaultToDeviceProtectedStorage="true"
@@ -315,35 +285,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.PHONE_STATE" />
                 <action android:name="android.intent.action.NEW_OUTGOING_CALL" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name=".receiver.LockScreenReceiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.SCREEN_OFF" />
-                <action android:name="android.intent.action.SCREEN_ON" />
-                <action android:name="android.intent.action.ACTION_USER_PRESENT" />
-            </intent-filter>
-        </receiver>
-        <receiver
-            android:name=".receiver.NetworkChangeReceiver"
-            android:enabled="true"
-            android:exported="true"
-            android:permission="android.permission.READ_PHONE_STATE">
-            <intent-filter>
-                <action
-                    android:name="android.net.conn.CONNECTIVITY_CHANGE"
-                    tools:ignore="BatteryLife" />
-                <action
-                    android:name="android.net.wifi.WIFI_STATE_CHANGED"
-                    tools:ignore="BatteryLife" />
-                <action
-                    android:name="android.net.wifi.STATE_CHANGE"
-                    tools:ignore="BatteryLife" />
-                <!--<action
-                    android:name="android.intent.action.DATA_CONNECTION_STATE_CHANGED"
-                    tools:ignore="BatteryLife" />-->
             </intent-filter>
         </receiver>
         <receiver

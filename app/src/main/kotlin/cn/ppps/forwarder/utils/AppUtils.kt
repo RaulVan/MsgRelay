@@ -22,6 +22,12 @@ data class AppInfo(
 @Suppress("DEPRECATION")
 object AppUtils {
 
+    @Volatile
+    private var cachedSelfVersionName: String? = null
+
+    @Volatile
+    private var cachedSelfVersionCode: Int? = null
+
     fun getAppsInfo(): List<AppInfo> {
         val packageManager = App.context.packageManager ?: return emptyList()
         val appsInfo = mutableListOf<AppInfo>()
@@ -51,7 +57,10 @@ object AppUtils {
     }
 
     fun getAppVersionCode(): Int {
-        return getAppVersionCode(App.context.packageName)
+        cachedSelfVersionCode?.let { return it }
+        val code = getAppVersionCode(App.context.packageName)
+        if (code > 0) cachedSelfVersionCode = code
+        return code
     }
 
     private fun getAppVersionCode(packageName: String?): Int {
@@ -74,7 +83,10 @@ object AppUtils {
     }
 
     fun getAppVersionName(): String {
-        return getAppVersionName(App.context.packageName)
+        cachedSelfVersionName?.let { return it }
+        val name = getAppVersionName(App.context.packageName)
+        if (name.isNotEmpty()) cachedSelfVersionName = name
+        return name
     }
 
     private fun getAppVersionName(packageName: String): String {

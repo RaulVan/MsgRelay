@@ -28,8 +28,11 @@ class HistoryUtils<T>(private val name: String, private val default: T) : ReadWr
             }
         }
 
-        //删除全部数据
-        fun clearPreference() = preference.edit().clear().apply()
+        //删除全部数据（同步清理内存重复消息缓存）
+        fun clearPreference() {
+            RuleAndTaskCache.clearDuplicateCache()
+            preference.edit().clear().apply()
+        }
 
         //根据key删除存储数据
         fun clearPreference(key: String) = preference.edit().remove(key).commit()

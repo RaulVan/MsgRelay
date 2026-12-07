@@ -11,25 +11,35 @@ object BatteryUtils {
     //private const val TAG = "BatteryUtils"
 
     fun getBatteryInfo(intent: Intent?): BatteryInfo {
+        if (intent == null) return BatteryInfo()
+        return buildBatteryInfo(
+            level = intent.getIntExtra("level", 0),
+            scale = intent.getIntExtra("scale", 0),
+            voltage = intent.getIntExtra("voltage", 0),
+            temperatureRaw = intent.getIntExtra("temperature", 0),
+            status = intent.getIntExtra("status", 0),
+            health = intent.getIntExtra("health", 0),
+            plugged = intent.getIntExtra("plugged", 0),
+        )
+    }
+
+    fun buildBatteryInfo(
+        level: Int,
+        scale: Int,
+        voltage: Int,
+        temperatureRaw: Int,
+        status: Int,
+        health: Int,
+        plugged: Int,
+    ): BatteryInfo {
         val batteryInfo = BatteryInfo()
-        if (intent == null) return batteryInfo
-
-        val level = intent.getIntExtra("level", 0)
-        val scale = intent.getIntExtra("scale", 0)
-        val voltage = intent.getIntExtra("voltage", 0)
-        val temperature = intent.getIntExtra("temperature", 0)
-        val status = intent.getIntExtra("status", 0)
-        val health = intent.getIntExtra("health", 0)
-        val plugged = intent.getIntExtra("plugged", 0)
-
         batteryInfo.level = "$level%"
         if (scale > 0) batteryInfo.scale = "$scale%"
         if (voltage > 0) batteryInfo.voltage = "${String.format("%.2f", voltage / 1000f)}V"
-        if (temperature > 0) batteryInfo.temperature = "${String.format("%.2f", temperature / 10f)}℃"
+        if (temperatureRaw > 0) batteryInfo.temperature = "${String.format("%.2f", temperatureRaw / 10f)}℃"
         batteryInfo.status = getStatus(status)
         batteryInfo.health = getHealth(health)
         batteryInfo.plugged = getPlugged(plugged)
-        //Log.i(TAG, batteryInfo.toString())
         return batteryInfo
     }
 

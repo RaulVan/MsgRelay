@@ -13,11 +13,13 @@ import android.os.Build
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
 import androidx.annotation.RequiresApi
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import cn.ppps.forwarder.utils.DELAY_TIME_AFTER_SIM_READY
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.TASK_CONDITION_NETWORK
 import cn.ppps.forwarder.utils.TaskWorker
 import cn.ppps.forwarder.utils.task.TaskUtils
@@ -83,7 +85,10 @@ class NetworkChangeReceiver : BroadcastReceiver() {
             return
         }
 
-        //【注意】延迟5秒（给够搜索信号时间）才执行任务
+        // 无网络状态自动任务时不唤醒 WorkManager
+        if (!RuleAndTaskCache.hasActiveTask(TASK_CONDITION_NETWORK)) return
+
+        //【注意】延迟5秒（给够搜索信号时间）才执行任务，使用 REPLACE 防抖合并短时间内的连续网络抖动
         val request = OneTimeWorkRequestBuilder<NetworkWorker>()
             .setInitialDelay(DELAY_TIME_AFTER_SIM_READY, TimeUnit.MILLISECONDS)
             .setInputData(
@@ -91,7 +96,11 @@ class NetworkChangeReceiver : BroadcastReceiver() {
                     TaskWorker.CONDITION_TYPE to TASK_CONDITION_NETWORK,
                 )
             ).build()
-        WorkManager.getInstance(context).enqueue(request)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "NetworkStateChangeTask",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     private fun handleWifiStateChanged(context: Context, intent: Intent) {

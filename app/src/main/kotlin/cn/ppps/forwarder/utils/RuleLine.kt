@@ -33,7 +33,8 @@ class RuleLine(line: String, lineNum: Int, beforeRuleLine: RuleLine?) {
         val CHECK_LIST: MutableList<String> = ArrayList()
 
         const val TAG = "RuleLine"
-        private var START_LOG = true
+        // 默认关闭逐字符解析高频日志（每解析50字符原版输出300+条日志）
+        private var START_LOG = false
         fun startLog(startLog: Boolean) {
             START_LOG = startLog
         }
@@ -129,9 +130,8 @@ class RuleLine(line: String, lineNum: Int, beforeRuleLine: RuleLine?) {
                 CHECK_START_WITH -> msgValue.startsWith(condition)
                 CHECK_END_WITH -> msgValue.endsWith(condition)
                 CHECK_REGEX -> try {
-                    val pattern = Pattern.compile(condition, Pattern.CASE_INSENSITIVE)
-                    val matcher = pattern.matcher(msgValue)
-                    matcher.find()
+                    val pattern = RuleAndTaskCache.getIgnoreCasePattern(condition)
+                    pattern.matcher(msgValue).find()
                 } catch (e: PatternSyntaxException) {
                     logg("PatternSyntaxException: ${e.description}, Index: ${e.index}, Message: ${e.message}, Pattern: ${e.pattern}")
                     false

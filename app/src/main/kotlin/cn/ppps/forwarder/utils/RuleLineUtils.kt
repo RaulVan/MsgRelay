@@ -35,30 +35,28 @@ object RuleLineUtils {
 
     @Throws(Exception::class)
     fun checkRuleLines(msg: MsgInfo, ruleLines: String?): Boolean {
-        val scanner = Scanner(ruleLines)
+        if (ruleLines.isNullOrBlank()) return false
+        val headRuleLine = RuleAndTaskCache.getOrParseRuleTree(ruleLines) ?: return false
+        return checkRuleTree(msg, headRuleLine)
+    }
+
+    @Throws(Exception::class)
+    fun parseRuleTree(ruleLines: String): RuleLine {
         var lineNum = 0
         var headRuleLine: RuleLine? = null
         var beforeRuleLine: RuleLine? = null
-        while (scanner.hasNextLine()) {
-            val line = scanner.nextLine()
+        for (line in ruleLines.lineSequence()) {
             logg("$lineNum : $line")
-            //第一行
-            if (lineNum == 0) {
-                //第一行不允许缩进
-                if (line.startsWith(" ")) {
-                    throw Exception(getString(R.string.no_indentation_allowed_on_the_first_line))
-                }
+            if (lineNum == 0 && line.startsWith(" ")) {
+                throw Exception(getString(R.string.no_indentation_allowed_on_the_first_line))
             }
-
-            // process the line
             beforeRuleLine = generateRuleTree(line, lineNum, beforeRuleLine)
             if (lineNum == 0) {
                 headRuleLine = beforeRuleLine
             }
             lineNum++
         }
-        assert(headRuleLine != null)
-        return checkRuleTree(msg, headRuleLine)
+        return requireNotNull(headRuleLine) { "Empty ruleLines" }
     }
 
     /**

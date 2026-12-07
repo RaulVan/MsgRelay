@@ -12,16 +12,16 @@ import android.os.IBinder
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import com.google.gson.Gson
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.entity.LocationInfo
 import cn.ppps.forwarder.utils.ACTION_RESTART
 import cn.ppps.forwarder.utils.ACTION_START
 import cn.ppps.forwarder.utils.ACTION_STOP
 import cn.ppps.forwarder.utils.HttpServerUtils
-import cn.ppps.forwarder.utils.LocationUtils
 import cn.ppps.forwarder.utils.LocationProviderPicker
+import cn.ppps.forwarder.utils.LocationUtils
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TASK_CONDITION_LEAVE_ADDRESS
 import cn.ppps.forwarder.utils.TASK_CONDITION_TO_ADDRESS
@@ -32,13 +32,29 @@ import com.king.location.LocationErrorCode
 import com.king.location.OnExceptionListener
 import com.king.location.OnLocationListener
 import com.xuexiang.xaop.util.PermissionUtils
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import java.util.Date
 
-@SuppressLint("SimpleDateFormat")
+@SuppressLint("SimpleDateFormat", "MissingPermission")
 @Suppress("PrivatePropertyName", "DEPRECATION")
 class LocationService : Service() {
 
     private val TAG: String = LocationService::class.java.simpleName
+    private var receiverRegistered = false
+    private var geocodeJob: Job? = null
+
+    // 逆地理编码位移缓存：小于 25m 时复用上次地址，避免原地坐标抖动频繁触发网络 Geocoder 与 SP 写入
+    @Volatile
+    private var lastGeocodedLat: Double = Double.NaN
+
+    @Volatile
+    private var lastGeocodedLng: Double = Double.NaN
+
+    @Volatile
+    private var lastGeocodedAddress: String = ""
+
     private val locationStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == LocationManager.PROVIDERS_CHANGED_ACTION) {
@@ -48,12 +64,12 @@ class LocationService : Service() {
     }
 
     companion object {
+        private const val GEOCODE_MIN_DISTANCE_METERS = 25f
+        private const val PASSIVE_MIN_INTERVAL_MS = 60_000L
         var isRunning = false
     }
 
-    override fun onBind(p0: Intent?): IBinder? {
-        return null
-    }
+    override fun onBind(p0: Intent?): IBinder? = null
 
     override fun onCreate() {
         Log.i(TAG, "onCreate: ")
@@ -61,8 +77,8 @@ class LocationService : Service() {
 
         if (!SettingUtils.enableLocation) return
 
-        //注册广播接收器
         registerReceiver(locationStatusReceiver, IntentFilter(LocationManager.PROVIDERS_CHANGED_ACTION))
+        receiverRegistered = true
         startService()
     }
 
@@ -83,61 +99,43 @@ class LocationService : Service() {
         Log.i(TAG, "onDestroy: ")
         super.onDestroy()
 
-        if (!SettingUtils.enableLocation) return
-        stopService()
-        //在 Service 销毁时记得注销广播接收器
-        unregisterReceiver(locationStatusReceiver)
+        geocodeJob?.cancel()
+        if (isRunning) {
+            stopService()
+        }
+        if (receiverRegistered) {
+            runCatching { unregisterReceiver(locationStatusReceiver) }
+            receiverRegistered = false
+        }
+    }
+
+    private fun hasActiveGeofenceTasks(): Boolean {
+        return RuleAndTaskCache.hasActiveTask(TASK_CONDITION_TO_ADDRESS)
+                || RuleAndTaskCache.hasActiveTask(TASK_CONDITION_LEAVE_ADDRESS)
     }
 
     private fun startService() {
         try {
-            //清空缓存
             HttpServerUtils.apiLocationCache = LocationInfo()
             TaskUtils.locationInfoOld = LocationInfo()
 
-            if (SettingUtils.enableLocation && PermissionUtils.isGranted(android.Manifest.permission.ACCESS_COARSE_LOCATION, android.Manifest.permission.ACCESS_FINE_LOCATION)) {
+            if (SettingUtils.enableLocation && PermissionUtils.isGranted(
+                    android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                    android.Manifest.permission.ACCESS_FINE_LOCATION
+                )
+            ) {
+                // 先用系统已知缓存位置快速预热，避免被动监听初期无缓存
+                seedFromLastKnownLocation()
 
-                //设置定位监听
                 App.LocationClient.setOnLocationListener(object : OnLocationListener() {
                     override fun onLocationChanged(location: Location) {
-                        //位置信息
-                        Log.d(TAG, "onLocationChanged(location = ${location})")
-
-                        val locationInfoNew = LocationInfo(
-                            location.longitude, location.latitude, "", App.DateFormat.format(Date(location.time)), location.provider.toString()
-                        )
-
-                        //根据坐标经纬度获取位置地址信息（WGS-84坐标系）
-                        val list = App.Geocoder.getFromLocation(location.latitude, location.longitude, 1)
-                        if (list?.isNotEmpty() == true) {
-                            locationInfoNew.address = list[0].getAddressLine(0)
-                        }
-
-                        Log.d(TAG, "locationInfoNew = $locationInfoNew")
-                        HttpServerUtils.apiLocationCache = locationInfoNew
-                        TaskUtils.locationInfoNew = locationInfoNew
-
-                        //触发自动任务
-                        val locationInfoOld = TaskUtils.locationInfoOld
-                        if (locationInfoOld.longitude != locationInfoNew.longitude || locationInfoOld.latitude != locationInfoNew.latitude || locationInfoOld.address != locationInfoNew.address) {
-                            Log.d(TAG, "locationInfoOld = $locationInfoOld")
-
-                            val gson = Gson()
-                            val locationJsonOld = gson.toJson(locationInfoOld)
-                            val locationJsonNew = gson.toJson(locationInfoNew)
-                            enqueueLocationWorkerRequest(TASK_CONDITION_TO_ADDRESS, locationJsonOld, locationJsonNew)
-                            enqueueLocationWorkerRequest(TASK_CONDITION_LEAVE_ADDRESS, locationJsonOld, locationJsonNew)
-
-                            TaskUtils.locationInfoOld = locationInfoNew
-                        }
+                        handleLocationUpdateAsync(location)
                     }
                 })
 
-                //设置异常监听
                 App.LocationClient.setOnExceptionListener(object : OnExceptionListener {
                     override fun onException(@LocationErrorCode errorCode: Int, e: Exception) {
-                        //定位出现异常 && 尝试重启定位
-                        Log.w(TAG, "onException(errorCode = ${errorCode}, e = ${e})")
+                        Log.w(TAG, "onException(errorCode = $errorCode, e = $e)")
                         restartLocation()
                     }
                 })
@@ -145,64 +143,171 @@ class LocationService : Service() {
                 restartLocation()
                 isRunning = true
             } else if (!SettingUtils.enableLocation && App.LocationClient.isStarted()) {
-                Log.d(TAG, "stopLocation")
                 App.LocationClient.stopLocation()
                 isRunning = false
             }
         } catch (e: Exception) {
-            e.printStackTrace()
-            Log.e(TAG, "startService: ${e.message}")
+            Log.e(TAG, "startService: ${e.message}", e)
             isRunning = false
         }
     }
 
+    private fun seedFromLastKnownLocation() {
+        try {
+            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return
+            val candidates = listOf(
+                LocationManager.GPS_PROVIDER,
+                LocationManager.NETWORK_PROVIDER,
+                LocationManager.PASSIVE_PROVIDER
+            )
+            val best = candidates.mapNotNull { provider ->
+                runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+            }.maxByOrNull { it.time } ?: return
+
+            handleLocationUpdateAsync(best, triggerTasks = false)
+        } catch (e: Exception) {
+            Log.d(TAG, "seedFromLastKnownLocation ignored: ${e.message}")
+        }
+    }
+
+    private fun handleLocationUpdateAsync(location: Location, triggerTasks: Boolean = true) {
+        val app = (applicationContext as? App) ?: return
+        geocodeJob?.cancel()
+        geocodeJob = app.applicationScope.launch(Dispatchers.IO) {
+            try {
+                val lat = location.latitude
+                val lng = location.longitude
+                val needGeocode = lastGeocodedAddress.isEmpty()
+                        || lastGeocodedLat.isNaN()
+                        || distanceMeters(lastGeocodedLat, lastGeocodedLng, lat, lng) >= GEOCODE_MIN_DISTANCE_METERS
+
+                val address = if (needGeocode) {
+                    val resolved = runCatching {
+                        val list = App.Geocoder.getFromLocation(lat, lng, 1)
+                        if (!list.isNullOrEmpty()) list[0].getAddressLine(0) ?: "" else ""
+                    }.getOrDefault("")
+                    if (resolved.isNotEmpty()) {
+                        lastGeocodedLat = lat
+                        lastGeocodedLng = lng
+                        lastGeocodedAddress = resolved
+                    }
+                    resolved.ifEmpty { lastGeocodedAddress }
+                } else {
+                    lastGeocodedAddress
+                }
+
+                val locationInfoNew = LocationInfo(
+                    lng,
+                    lat,
+                    address,
+                    RuleAndTaskCache.formatDate(Date(location.time)),
+                    location.provider.toString()
+                )
+
+                // 仅当坐标距离变化超过 5 米或地址发生变化时才更新持久化缓存
+                val prevCached = TaskUtils.locationInfoNew
+                val movedEnough = prevCached.latitude == 0.0 && prevCached.longitude == 0.0
+                        || distanceMeters(prevCached.latitude, prevCached.longitude, lat, lng) >= 5f
+                        || prevCached.address != address
+                if (movedEnough) {
+                    HttpServerUtils.apiLocationCache = locationInfoNew
+                    TaskUtils.locationInfoNew = locationInfoNew
+                }
+
+                if (!triggerTasks) {
+                    TaskUtils.locationInfoOld = locationInfoNew
+                    return@launch
+                }
+
+                val hasToTask = RuleAndTaskCache.hasActiveTask(TASK_CONDITION_TO_ADDRESS)
+                val hasLeaveTask = RuleAndTaskCache.hasActiveTask(TASK_CONDITION_LEAVE_ADDRESS)
+                if (!hasToTask && !hasLeaveTask) {
+                    TaskUtils.locationInfoOld = locationInfoNew
+                    return@launch
+                }
+
+                val locationInfoOld = TaskUtils.locationInfoOld
+                if (locationInfoOld.longitude != locationInfoNew.longitude
+                    || locationInfoOld.latitude != locationInfoNew.latitude
+                    || locationInfoOld.address != locationInfoNew.address
+                ) {
+                    val locationJsonOld = RuleAndTaskCache.GSON.toJson(locationInfoOld)
+                    val locationJsonNew = RuleAndTaskCache.GSON.toJson(locationInfoNew)
+                    if (hasToTask) {
+                        enqueueLocationWorkerRequest(TASK_CONDITION_TO_ADDRESS, locationJsonOld, locationJsonNew)
+                    }
+                    if (hasLeaveTask) {
+                        enqueueLocationWorkerRequest(TASK_CONDITION_LEAVE_ADDRESS, locationJsonOld, locationJsonNew)
+                    }
+                    TaskUtils.locationInfoOld = locationInfoNew
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "handleLocationUpdateAsync error: ${e.message}")
+            }
+        }
+    }
+
+    private fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Float {
+        val results = FloatArray(1)
+        Location.distanceBetween(lat1, lng1, lat2, lng2, results)
+        return results[0]
+    }
+
     private fun stopService() {
-        //清空缓存
+        geocodeJob?.cancel()
         HttpServerUtils.apiLocationCache = LocationInfo()
         TaskUtils.locationInfoOld = LocationInfo()
 
         isRunning = try {
-            //如果已经开始定位，则先停止定位
-            if (SettingUtils.enableLocation && App.LocationClient.isStarted()) {
+            if (App.LocationClient.isStarted()) {
                 App.LocationClient.stopLocation()
             }
             stopForeground(true)
             stopSelf()
             false
         } catch (e: Exception) {
-            e.printStackTrace()
-            Log.e(TAG, "stopService: ${e.message}")
+            Log.e(TAG, "stopService: ${e.message}", e)
             true
         }
     }
 
     private fun restartLocation() {
-        //如果已经开始定位，则先停止定位
         if (App.LocationClient.isStarted()) {
             App.LocationClient.stopLocation()
         }
         if (LocationUtils.isLocationEnabled(App.context) && LocationUtils.hasLocationCapability(App.context)) {
-            //可根据具体需求设置定位配置参数（这里只列出一些主要的参数）
-            val locationOption = App.LocationClient.getLocationOption().setAccuracy(SettingUtils.locationAccuracy)//设置位置精度：高精度
-                .setPowerRequirement(SettingUtils.locationPowerRequirement) //设置电量消耗：低电耗
-                .setMinTime(SettingUtils.locationMinInterval)//设置位置更新最小时间间隔（单位：毫秒）； 默认间隔：10000毫秒，最小间隔：1000毫秒
-                .setMinDistance(SettingUtils.locationMinDistance)//设置位置更新最小距离（单位：米）；默认距离：0米
-                .setOnceLocation(false)//设置是否只定位一次，默认为 false，当设置为 true 时，则只定位一次后，会自动停止定位
-                .setLastKnownLocation(false)//设置是否获取最后一次缓存的已知位置，默认为 true
+            val activeGeofence = hasActiveGeofenceTasks()
+            val minInterval = if (activeGeofence) {
+                SettingUtils.locationMinInterval
+            } else {
+                maxOf(SettingUtils.locationMinInterval, PASSIVE_MIN_INTERVAL_MS)
+            }
+            val minDistance = if (activeGeofence) {
+                SettingUtils.locationMinDistance
+            } else {
+                maxOf(SettingUtils.locationMinDistance, GEOCODE_MIN_DISTANCE_METERS.toInt())
+            }
+
+            val locationOption = App.LocationClient.getLocationOption()
+                .setAccuracy(SettingUtils.locationAccuracy)
+                .setPowerRequirement(SettingUtils.locationPowerRequirement)
+                .setMinTime(minInterval)
+                .setMinDistance(minDistance)
+                .setOnceLocation(false)
+                .setLastKnownLocation(!activeGeofence)
                 .apply {
-                    //关键：显式指定 provider，绕开 getBestProvider 在严格条件下的不确定性。
-                    //getBestProvider 会把 accuracy 与 powerRequirement 同时作为筛选条件，
-                    //两者存在交集为空的情况（如「精确位置 + 低电耗」），此时库会退回默认行为，
-                    //实际使用的 provider 与用户设置不一致。
-                    //「模糊位置」也必须显式指定 network，否则 fused/GPS 仍可能被拉起，
-                    //用户「只要大致位置」的意图被架空。
-                    LocationProviderPicker.primary(App.context)?.let { setProvider(it) }
+                    // 有地理围栏任务时按用户设定精度选 provider；无围栏任务时降级为 PASSIVE_PROVIDER 被动零射频耗电监听
+                    val provider = if (activeGeofence) {
+                        LocationProviderPicker.primary(App.context)
+                    } else {
+                        LocationProviderPicker.passiveOrNetwork(App.context)
+                    }
+                    provider?.let { setProvider(it) }
                 }
-            //设置定位配置参数
             App.LocationClient.setLocationOption(locationOption)
             App.LocationClient.startLocation()
         } else {
-            Log.w(TAG, "onException: GPS未开启")
+            Log.w(TAG, "restartLocation: 定位服务未开启")
         }
     }
 
@@ -211,28 +316,23 @@ class LocationService : Service() {
     ) {
         val locationWorkerRequest = OneTimeWorkRequestBuilder<LocationWorker>().setInputData(
             workDataOf(
-                TaskWorker.CONDITION_TYPE to conditionType, "locationJsonOld" to locationJsonOld, "locationJsonNew" to locationJsonNew
+                TaskWorker.CONDITION_TYPE to conditionType,
+                "locationJsonOld" to locationJsonOld,
+                "locationJsonNew" to locationJsonNew
             )
         ).build()
-
         WorkManager.getInstance(applicationContext).enqueue(locationWorkerRequest)
     }
 
     private fun handleLocationStatusChanged() {
-        //处理状态变化
         if (LocationUtils.isLocationEnabled(App.context) && LocationUtils.hasLocationCapability(App.context)) {
-            //已启用
-            Log.d(TAG, "handleLocationStatusChanged: 已启用")
             if (SettingUtils.enableLocation && !App.LocationClient.isStarted()) {
-                App.LocationClient.startLocation()
+                restartLocation()
             }
         } else {
-            //已停用
-            Log.d(TAG, "handleLocationStatusChanged: 已停用")
             if (SettingUtils.enableLocation && App.LocationClient.isStarted()) {
                 App.LocationClient.stopLocation()
             }
         }
     }
-
 }

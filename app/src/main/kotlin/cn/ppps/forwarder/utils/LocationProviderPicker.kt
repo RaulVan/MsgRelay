@@ -65,4 +65,14 @@ object LocationProviderPicker {
         if (coarseOnly()) return networkOrNull(context)
         return gpsOrNull(context) ?: networkOrNull(context)
     }
+
+    /**
+     * 无地理围栏自动任务时的零主动射频功耗 provider：优先使用 PASSIVE_PROVIDER 复用系统定位结果，不可用时回退 network
+     */
+    fun passiveOrNetwork(context: Context): String? {
+        if (hasProvider(context, LocationManager.PASSIVE_PROVIDER)) {
+            return LocationManager.PASSIVE_PROVIDER
+        }
+        return networkOrNull(context)
+    }
 }

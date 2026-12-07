@@ -5,10 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.TASK_CONDITION_LOCK_SCREEN
 import cn.ppps.forwarder.utils.TaskWorker
 import cn.ppps.forwarder.utils.task.TaskUtils
@@ -20,7 +22,6 @@ class LockScreenReceiver : BroadcastReceiver() {
     private val TAG: String = LockScreenReceiver::class.java.simpleName
 
     override fun onReceive(context: Context?, intent: Intent?) {
-
         if (context == null || (intent?.action != Intent.ACTION_SCREEN_OFF && intent?.action != Intent.ACTION_SCREEN_ON && intent?.action != Intent.ACTION_USER_PRESENT)) return
 
         var action = intent.action.toString()
@@ -30,13 +31,21 @@ class LockScreenReceiver : BroadcastReceiver() {
 
         Log.d(TAG, "onReceive: action=$action")
         TaskUtils.lockScreenAction = action
+
+        // 无锁屏自动任务时直接短路返回，避免每次亮灭屏都写 SQLite 唤醒 WorkManager
+        if (!RuleAndTaskCache.hasActiveTask(TASK_CONDITION_LOCK_SCREEN)) return
+
         val request = OneTimeWorkRequestBuilder<LockScreenWorker>().setInputData(
             workDataOf(
                 TaskWorker.CONDITION_TYPE to TASK_CONDITION_LOCK_SCREEN,
                 TaskWorker.ACTION to action,
             )
         ).build()
-        WorkManager.getInstance(context).enqueue(request)
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "LockScreenTask_$action",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     private fun isDeviceLocked(context: Context?): Boolean {
@@ -44,7 +53,6 @@ class LockScreenReceiver : BroadcastReceiver() {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             keyguardManager?.isDeviceLocked ?: false
         } else {
-            // 对于较早版本的 Android，无法直接检查设备锁定状态
             false
         }
     }

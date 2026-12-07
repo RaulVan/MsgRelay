@@ -20,6 +20,7 @@ import cn.ppps.forwarder.utils.ACTION_RESTART
 import cn.ppps.forwarder.utils.ACTION_START
 import cn.ppps.forwarder.utils.ACTION_STOP
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.TASK_CONDITION_BLUETOOTH
 import cn.ppps.forwarder.utils.TaskWorker
@@ -59,26 +60,28 @@ class BluetoothReceiver : BroadcastReceiver() {
         if (ActivityCompat.checkSelfPermission(App.context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return
         if (SettingUtils.bluetoothIgnoreAnonymous && device.name.isNullOrEmpty()) return
 
-        //TODO: 实测这里一台设备会收到两次广播
+        //处理发现设备：直接在内存 ConcurrentHashMap 更新，零 SP 序列化写盘
         Log.d(TAG, "Discovered device: ${device.name} - ${device.address}")
-        val discoveredDevices = TaskUtils.discoveredDevices
-        discoveredDevices[device.address] = device.name ?: ""
-        TaskUtils.discoveredDevices = discoveredDevices
+        TaskUtils.discoveredDevices[device.address] = device.name ?: ""
     }
 
     // 处理扫描完成
     private fun handleDiscoveryFinished(context: Context) {
-        //TODO: 放在这里去判断是否已经发现某个设备（避免 ACTION_FOUND 重复广播）
         Log.d(TAG, "Bluetooth scan finished, discoveredDevices: ${TaskUtils.discoveredDevices}")
-        if (TaskUtils.discoveredDevices.isNotEmpty()) {
-            handleWorkRequest(context, BluetoothAdapter.ACTION_DISCOVERY_FINISHED, Gson().toJson(TaskUtils.discoveredDevices))
+        val hasBtTasks = RuleAndTaskCache.hasActiveTask(TASK_CONDITION_BLUETOOTH)
+        if (hasBtTasks && TaskUtils.discoveredDevices.isNotEmpty()) {
+            handleWorkRequest(context, BluetoothAdapter.ACTION_DISCOVERY_FINISHED, RuleAndTaskCache.GSON.toJson(TaskUtils.discoveredDevices))
         }
 
         restartBluetoothService(ACTION_STOP)
-        if (SettingUtils.enableBluetooth) {
+        handler.removeCallbacksAndMessages(null)
+        // 仅当用户开启蓝牙扫描且确实存在启用中的蓝牙自动任务时，才排期下一轮扫描
+        if (SettingUtils.enableBluetooth && hasBtTasks) {
             Log.d(TAG, "Bluetooth scan finished, restart in ${SettingUtils.bluetoothScanInterval}ms")
             handler.postDelayed({
-                restartBluetoothService(ACTION_START)
+                if (SettingUtils.enableBluetooth && RuleAndTaskCache.hasActiveTask(TASK_CONDITION_BLUETOOTH)) {
+                    restartBluetoothService(ACTION_START)
+                }
             }, SettingUtils.bluetoothScanInterval)
         }
     }
@@ -189,8 +192,9 @@ class BluetoothReceiver : BroadcastReceiver() {
         App.context.startService(serviceIntent)
     }
 
-    // 发送任务请求
+    // 发送任务请求（无蓝牙自动任务时直接短路）
     private fun handleWorkRequest(context: Context, action: String, msg: String) {
+        if (!RuleAndTaskCache.hasActiveTask(TASK_CONDITION_BLUETOOTH)) return
         val request = OneTimeWorkRequestBuilder<BluetoothWorker>()
             .setInputData(
                 workDataOf(

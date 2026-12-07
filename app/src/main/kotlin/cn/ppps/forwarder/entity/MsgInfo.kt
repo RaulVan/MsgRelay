@@ -1,8 +1,6 @@
 package cn.ppps.forwarder.entity
 
 import android.annotation.SuppressLint
-import android.text.TextUtils
-import cn.ppps.forwarder.App
 import cn.ppps.forwarder.App.Companion.CALL_TYPE_MAP
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.utils.AppUtils
@@ -10,17 +8,16 @@ import cn.ppps.forwarder.utils.BatteryUtils
 import cn.ppps.forwarder.utils.HttpServerUtils
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SettingUtils.Companion.enableSmsTemplate
 import cn.ppps.forwarder.utils.SettingUtils.Companion.extraDeviceMark
 import cn.ppps.forwarder.utils.SettingUtils.Companion.smsTemplate
 import cn.ppps.forwarder.utils.task.TaskUtils
-import com.google.gson.Gson
 import com.xuexiang.xutil.net.NetworkUtils
 import com.xuexiang.xutil.resource.ResUtils.getString
 import java.io.Serializable
 import java.net.URLEncoder
-import java.text.SimpleDateFormat
 import java.util.Date
 
 @Suppress("unused")
@@ -36,98 +33,99 @@ data class MsgInfo(
     var uid: Int = 0, //APP通知的UID
 ) : Serializable {
 
-    val titleForSend = getTitleForSend()
+    // 改为按需计算属性，避免每次 new MsgInfo(...) 构造时白跑两遍完整模板渲染与系统 IPC
+    val titleForSend: String
+        get() = getTitleForSend()
 
-    val smsVoForSend = getContentForSend()
+    val smsVoForSend: String
+        get() = getContentForSend()
 
     fun getTitleForSend(titleTemplate: String = "", regexReplace: String = "", ruleTitle: String = ""): String {
         var template = titleTemplate.replace("null", "")
-        if (TextUtils.isEmpty(template)) template = getString(R.string.tag_from)
+        if (template.isEmpty()) template = getString(R.string.tag_from)
         return replaceTemplate(template, regexReplace, "", ruleTitle)
     }
 
     fun getContentForSend(ruleSmsTemplate: String = "", regexReplace: String = "", ruleTitle: String = ""): String {
-        var customSmsTemplate: String = getString(R.string.tag_from).toString() + "\n" +
-                getString(R.string.tag_sms) + "\n" +
-                getString(R.string.tag_card_slot) + "\n" +
-                when (type) {
-                    "sms", "call" -> "SubId：${getString(R.string.tag_card_subid)}\n"
-                    "app" -> "UID：${getString(R.string.tag_uid)}\n"
-                    else -> ""
-                } +
-                getString(R.string.tag_receive_time) + "\n" +
-                getString(R.string.tag_device_name)
-
-        //优先取转发规则的自定义模板，留空则取全局设置
-        if (ruleSmsTemplate.isNotEmpty()) {
-            customSmsTemplate = ruleSmsTemplate.replace("null", "")
+        val customSmsTemplate: String = if (ruleSmsTemplate.isNotEmpty()) {
+            // 优先取转发规则的自定义模板
+            ruleSmsTemplate.replace("null", "")
         } else {
-            val switchSmsTemplate = enableSmsTemplate
-            val smsTemplate = smsTemplate.trim()
-            if (switchSmsTemplate && smsTemplate.isNotEmpty()) {
-                customSmsTemplate = smsTemplate.replace("null", "")
+            val globalTemplate = smsTemplate.trim()
+            if (enableSmsTemplate && globalTemplate.isNotEmpty()) {
+                globalTemplate.replace("null", "")
+            } else {
+                buildDefaultTemplate()
             }
         }
 
         return replaceTemplate(customSmsTemplate, regexReplace, "", ruleTitle)
     }
 
+    private fun buildDefaultTemplate(): String {
+        val sb = StringBuilder(96)
+        sb.append(getString(R.string.tag_from)).append('\n')
+            .append(getString(R.string.tag_sms)).append('\n')
+            .append(getString(R.string.tag_card_slot)).append('\n')
+        when (type) {
+            "sms", "call" -> sb.append("SubId：").append(getString(R.string.tag_card_subid)).append('\n')
+            "app" -> sb.append("UID：").append(getString(R.string.tag_uid)).append('\n')
+        }
+        sb.append(getString(R.string.tag_receive_time)).append('\n')
+            .append(getString(R.string.tag_device_name))
+        return sb.toString()
+    }
+
     fun getContentFromJson(jsonTemplate: String, ruleTitle: String = ""): String {
         var template = jsonTemplate.replace("null", "")
-        if (TextUtils.isEmpty(template)) template = getString(R.string.tag_from)
+        if (template.isEmpty()) template = getString(R.string.tag_from)
         return replaceTemplate(template, "", "Gson", ruleTitle)
     }
 
     @SuppressLint("SimpleDateFormat")
     fun replaceTemplate(template: String, regexReplace: String = "", encoderName: String = "", ruleTitle: String = ""): String {
-        return template.replaceTag(getString(R.string.tag_from), from, encoderName)
-            .replaceTag(getString(R.string.tag_package_name), from, encoderName)
-            .replaceTag(getString(R.string.tag_sms), content, encoderName)
-            .replaceTag(getString(R.string.tag_msg), content, encoderName)
-            .replaceTag(getString(R.string.tag_card_slot), simInfo, encoderName)
-            .replaceTag(getString(R.string.tag_card_subid), subId.toString(), encoderName)
-            .replaceTag(getString(R.string.tag_title), simInfo, encoderName)
-            .replaceTag(getString(R.string.tag_uid), uid.toString(), encoderName)
-            .replaceTag(getString(R.string.tag_rule_title), ruleTitle.replace("null", ""), encoderName)
-            .replaceTag(
-                getString(R.string.tag_receive_time),
-                SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(date),
-                encoderName
-            )
-            .replaceTag(
-                getString(R.string.tag_current_time),
-                SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(Date()),
-                encoderName
-            )
-            .replaceTag(getString(R.string.tag_device_name), extraDeviceMark.trim(), encoderName)
-            .replaceTag(getString(R.string.tag_app_version), AppUtils.getAppVersionName(), encoderName)
-            .replaceTag(
-                getString(R.string.tag_call_type),
-                CALL_TYPE_MAP[callType.toString()] ?: getString(R.string.unknown_call), encoderName
-            )
-            .replaceTag(getString(R.string.tag_ipv4), TaskUtils.ipv4, encoderName)
-            .replaceTag(getString(R.string.tag_ipv6), TaskUtils.ipv6, encoderName)
-            .replaceTag(getString(R.string.tag_ip_list), TaskUtils.ipList, encoderName)
-            .replaceTag(getString(R.string.tag_battery_pct), "%.0f%%".format(TaskUtils.batteryPct), encoderName)
-            .replaceTag(getString(R.string.tag_battery_status), BatteryUtils.getStatus(TaskUtils.batteryStatus), encoderName)
-            .replaceTag(getString(R.string.tag_battery_plugged), BatteryUtils.getPlugged(TaskUtils.batteryPlugged), encoderName)
-            .replaceTag(getString(R.string.tag_battery_info), TaskUtils.batteryInfo, encoderName)
-            .replaceTag(
-                getString(R.string.tag_battery_info_simple),
-                "%.0f%%".format(TaskUtils.batteryPct)
-                        + with(BatteryUtils.getPlugged(TaskUtils.batteryPlugged)) {
+        if (!template.contains("{{")) {
+            return template.regexReplace(regexReplace).trim()
+        }
+
+        return template
+            .replaceTagLazy(getString(R.string.tag_from), encoderName) { from }
+            .replaceTagLazy(getString(R.string.tag_package_name), encoderName) { from }
+            .replaceTagLazy(getString(R.string.tag_sms), encoderName) { content }
+            .replaceTagLazy(getString(R.string.tag_msg), encoderName) { content }
+            .replaceTagLazy(getString(R.string.tag_card_slot), encoderName) { simInfo }
+            .replaceTagLazy(getString(R.string.tag_card_subid), encoderName) { subId.toString() }
+            .replaceTagLazy(getString(R.string.tag_title), encoderName) { simInfo }
+            .replaceTagLazy(getString(R.string.tag_uid), encoderName) { uid.toString() }
+            .replaceTagLazy(getString(R.string.tag_rule_title), encoderName) { ruleTitle.replace("null", "") }
+            .replaceTagLazy(getString(R.string.tag_receive_time), encoderName) { RuleAndTaskCache.formatDate(date) }
+            .replaceTagLazy(getString(R.string.tag_current_time), encoderName) { RuleAndTaskCache.formatDate(Date()) }
+            .replaceTagLazy(getString(R.string.tag_device_name), encoderName) { extraDeviceMark.trim() }
+            .replaceTagLazy(getString(R.string.tag_app_version), encoderName) { AppUtils.getAppVersionName() }
+            .replaceTagLazy(getString(R.string.tag_call_type), encoderName) {
+                CALL_TYPE_MAP[callType.toString()] ?: getString(R.string.unknown_call)
+            }
+            .replaceTagLazy(getString(R.string.tag_ipv4), encoderName) { TaskUtils.ipv4 }
+            .replaceTagLazy(getString(R.string.tag_ipv6), encoderName) { TaskUtils.ipv6 }
+            .replaceTagLazy(getString(R.string.tag_ip_list), encoderName) { TaskUtils.ipList }
+            .replaceTagLazy(getString(R.string.tag_battery_pct), encoderName) { "%.0f%%".format(TaskUtils.batteryPct) }
+            .replaceTagLazy(getString(R.string.tag_battery_status), encoderName) { BatteryUtils.getStatus(TaskUtils.batteryStatus) }
+            .replaceTagLazy(getString(R.string.tag_battery_plugged), encoderName) { BatteryUtils.getPlugged(TaskUtils.batteryPlugged) }
+            .replaceTagLazy(getString(R.string.tag_battery_info), encoderName) { TaskUtils.batteryInfo }
+            .replaceTagLazy(getString(R.string.tag_battery_info_simple), encoderName) {
+                "%.0f%%".format(TaskUtils.batteryPct) + with(BatteryUtils.getPlugged(TaskUtils.batteryPlugged)) {
                     if (this == getString(R.string.battery_unknown)) "" else " - $this"
-                },
-                encoderName
-            )
-            .replaceTag(
-                getString(R.string.tag_net_type), with(NetworkUtils.getNetStateType()) {
-                    if (this == NetworkUtils.NetState.NET_NO || this == NetworkUtils.NetState.NET_UNKNOWN)
+                }
+            }
+            .replaceTagLazy(getString(R.string.tag_net_type), encoderName) {
+                with(NetworkUtils.getNetStateType()) {
+                    if (this == NetworkUtils.NetState.NET_NO || this == NetworkUtils.NetState.NET_UNKNOWN) {
                         this.name
-                    this.name.removePrefix("NET_")
-                },
-                encoderName
-            )
+                    } else {
+                        this.name.removePrefix("NET_")
+                    }
+                }
+            }
             .replaceAppNameTag(from, encoderName)
             .replaceLocationTag(encoderName)
             .replaceContactNameTag(encoderName)
@@ -136,24 +134,40 @@ data class MsgInfo(
             .trim()
     }
 
+    /**
+     * 惰性标签替换：仅当模板中存在对应标签前缀（兼容 {{TAG}} 与 {{TAG###...}}）时才求值
+     */
+    private inline fun String.replaceTagLazy(tag: String, encoderName: String, valueProvider: () -> String): String {
+        if (this.isEmpty()) return this
+        val prefix = tag.removeSuffix("}}")
+        if (!this.contains(prefix, ignoreCase = true)) return this
+        return this.replaceTag(tag, valueProvider(), encoderName)
+    }
+
     //正则替换内容
     private fun String.regexReplace(regexReplace: String): String {
-        return if (TextUtils.isEmpty(regexReplace)) this else try {
+        if (regexReplace.isEmpty()) return this
+        return try {
             var newContent = this
-            val lineArray = regexReplace.split("\\n".toRegex()).toTypedArray()
-            for (line in lineArray) {
-                val lineSplit = line.split("===".toRegex()).toTypedArray()
-                if (lineSplit.isNotEmpty()) {
-                    val regex = lineSplit[0]
-                    val replacement =
-                        if (lineSplit.size >= 2)
-                            lineSplit[1].replace("\\\\n".toRegex(), "\n") else ""
-                    newContent = newContent.replace(regex.toRegex(), replacement)
+            for (line in regexReplace.lineSequence()) {
+                if (line.isEmpty()) continue
+                val sepIdx = line.indexOf("===")
+                val regexStr: String
+                val replacement: String
+                if (sepIdx >= 0) {
+                    regexStr = line.substring(0, sepIdx)
+                    replacement = line.substring(sepIdx + 3).replace("\\n", "\n")
+                } else {
+                    regexStr = line
+                    replacement = ""
+                }
+                if (regexStr.isNotEmpty()) {
+                    newContent = newContent.replace(RuleAndTaskCache.getRegex(regexStr), replacement)
                 }
             }
             newContent
         } catch (e: Exception) {
-            Log.e("RegexReplace", "Failed to get the receiving phone number:" + e.message)
+            Log.e("RegexReplace", "Failed to apply regexReplace: ${e.message}")
             this
         }
     }
@@ -166,21 +180,25 @@ data class MsgInfo(
             else -> this.replace(tag, info, ignoreCase)
         }
 
+        // 仅当剩余文本仍存在 ### 时才尝试提取标签级正则替换，省去 99% 无用正则匹配
+        if (!result.contains("###")) return result
+
         val tagName = tag.removePrefix("{{").removeSuffix("}}")
-        //使用 (.+?) 而非 ([^=]+)：正则部分可能包含 "=" 字符（如 (?=...) 正向先行断言），([^=]+) 会提前截断导致标签解析失败
-        val tagRegex = "\\{\\{${tagName}###(.+?)===(.*?)\\}\\}".toRegex()
-        tagRegex.findAll(result).forEach {
+        if (!result.contains("{{$tagName###", ignoreCase = true)) return result
+
+        //使用 (.+?) 而非 ([^=]+)：正则部分可能包含 "=" 字符（如 (?=...) 正向先行断言）
+        val tagRegex = RuleAndTaskCache.getTagExtractRegex(tagName)
+        tagRegex.findAll(result).toList().forEach {
             try {
-                Log.d("MsgInfo", "tagRegex: ${it.value}, ${it.groupValues}")
                 val regex = it.groupValues[1]
                 val replacement = it.groupValues[2]
-                val temp = info.replace(regex.toRegex(), replacement)
-                Log.d("MsgInfo", "tagRegex: regex=$regex, replacement=$replacement, temp=$temp")
-                result = when (encoderName) {
-                    "Gson" -> this.replace(it.value, toJsonStr(temp), ignoreCase)
-                    "URLEncoder" -> this.replace(it.value, URLEncoder.encode(temp, "UTF-8"), ignoreCase)
-                    else -> this.replace(it.value, temp, ignoreCase)
+                val temp = info.replace(RuleAndTaskCache.getRegex(regex), replacement)
+                val encodedTemp = when (encoderName) {
+                    "Gson" -> toJsonStr(temp)
+                    "URLEncoder" -> URLEncoder.encode(temp, "UTF-8")
+                    else -> temp
                 }
+                result = result.replace(it.value, encodedTemp, ignoreCase)
             } catch (e: Exception) {
                 Log.e("MsgInfo", "Failed to replace tagRegex: ${e.message}")
             }
@@ -191,91 +209,63 @@ data class MsgInfo(
 
     //替换{{CONTACT_NAME}}标签
     private fun String.replaceContactNameTag(encoderName: String = ""): String {
-        if (TextUtils.isEmpty(this)) return this
-        if (this.indexOf(getString(R.string.tag_contact_name)) == -1) return this
-
-        val contacts = PhoneUtils.getContactByNumber(from)
-        var contactName = if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
-        when (encoderName) {
-            "Gson" -> contactName = toJsonStr(contactName)
-            "URLEncoder" -> contactName = URLEncoder.encode(contactName, "UTF-8")
+        return replaceTagLazy(getString(R.string.tag_contact_name), encoderName) {
+            if (from.isBlank()) {
+                getString(R.string.unknown_number)
+            } else {
+                RuleAndTaskCache.getCachedContactName(from) {
+                    val contacts = PhoneUtils.getContactByNumber(from)
+                    if (contacts.isNotEmpty()) contacts[0].name else getString(R.string.unknown_number)
+                }
+            }
         }
-        return this.replaceTag(getString(R.string.tag_contact_name), contactName)
     }
 
     //替换{{PHONE_AREA}}标签
     private fun String.replacePhoneAreaTag(encoderName: String = ""): String {
-        if (TextUtils.isEmpty(this)) return this
-        if (this.indexOf(getString(R.string.tag_phone_area)) == -1) return this
-
-        var phoneArea = PhoneUtils.getPhoneArea(from)
-        when (encoderName) {
-            "Gson" -> phoneArea = toJsonStr(phoneArea)
-            "URLEncoder" -> phoneArea = URLEncoder.encode(phoneArea, "UTF-8")
+        return replaceTagLazy(getString(R.string.tag_phone_area), encoderName) {
+            if (from.isBlank()) "" else RuleAndTaskCache.getCachedPhoneArea(from) { PhoneUtils.getPhoneArea(from) }
         }
-        return this.replaceTag(getString(R.string.tag_phone_area), phoneArea)
     }
 
     //替换{{APP_NAME}}标签
     private fun String.replaceAppNameTag(packageName: String, encoderName: String = ""): String {
-        if (TextUtils.isEmpty(this)) return this
-        if (this.indexOf(getString(R.string.tag_app_name)) == -1) return this
-
-        var appName = ""
-        if (SettingUtils.enableLoadUserAppList && App.UserAppList.isNotEmpty()) {
-            for (appInfo in App.UserAppList) {
-                if (appInfo.packageName == packageName) {
-                    appName = appInfo.name
-                    break
-                }
-            }
+        return replaceTagLazy(getString(R.string.tag_app_name), encoderName) {
+            RuleAndTaskCache.lookupAppName(
+                packageName,
+                SettingUtils.enableLoadUserAppList,
+                SettingUtils.enableLoadSystemAppList
+            )
         }
-        if (TextUtils.isEmpty(appName) && SettingUtils.enableLoadSystemAppList && App.SystemAppList.isNotEmpty()) {
-            for (appInfo in App.SystemAppList) {
-                if (appInfo.packageName == packageName) {
-                    appName = appInfo.name
-                    break
-                }
-            }
-        }
-
-        when (encoderName) {
-            "Gson" -> appName = toJsonStr(appName)
-            "URLEncoder" -> appName = URLEncoder.encode(appName, "UTF-8")
-        }
-
-        return this.replaceTag(getString(R.string.tag_app_name), appName)
     }
 
-    //替换{{LOCATION}}标签
+    //替换{{LOCATION}}系列标签（先检查是否包含任何定位标签，避免无谓的 SP Java 反序列化）
     private fun String.replaceLocationTag(encoderName: String = ""): String {
-        if (TextUtils.isEmpty(this)) return this
+        if (this.isEmpty()) return this
+        val tagLoc = getString(R.string.tag_location)
+        val tagLng = getString(R.string.tag_location_longitude)
+        val tagLat = getString(R.string.tag_location_latitude)
+        val tagAddr = getString(R.string.tag_location_address)
+
+        if (!contains(tagLoc.removeSuffix("}}"), true)
+            && !contains(tagLng.removeSuffix("}}"), true)
+            && !contains(tagLat.removeSuffix("}}"), true)
+            && !contains(tagAddr.removeSuffix("}}"), true)
+        ) {
+            return this
+        }
 
         val location = HttpServerUtils.apiLocationCache
-        var locationStr = location.toString()
-        var address = location.address
-        when (encoderName) {
-            "Gson" -> {
-                locationStr = toJsonStr(locationStr)
-                address = toJsonStr(address)
-            }
-
-            "URLEncoder" -> {
-                locationStr = URLEncoder.encode(locationStr, "UTF-8")
-                address = URLEncoder.encode(address, "UTF-8")
-            }
-        }
-        return this.replaceTag(getString(R.string.tag_location), locationStr)
-            .replaceTag(getString(R.string.tag_location_longitude), location.longitude.toString())
-            .replaceTag(getString(R.string.tag_location_latitude), location.latitude.toString())
-            .replaceTag(getString(R.string.tag_location_address), address)
+        return this.replaceTagLazy(tagLoc, encoderName) { location.toString() }
+            .replaceTagLazy(tagLng, encoderName) { location.longitude.toString() }
+            .replaceTagLazy(tagLat, encoderName) { location.latitude.toString() }
+            .replaceTagLazy(tagAddr, encoderName) { location.address }
     }
 
     //直接插入json字符串需要转义
     private fun toJsonStr(string: String?): String {
         if (string == null) return "null"
-
-        val jsonStr: String = Gson().toJson(string)
+        val jsonStr: String = RuleAndTaskCache.GSON.toJson(string)
         return if (jsonStr.length >= 2) jsonStr.substring(1, jsonStr.length - 1) else jsonStr
     }
 
