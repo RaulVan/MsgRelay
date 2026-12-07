@@ -8,12 +8,11 @@ import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.entity.setting.WebhookSetting
 import cn.ppps.forwarder.utils.AppUtils
 import cn.ppps.forwarder.utils.Log
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.interceptor.BasicAuthInterceptor
-import cn.ppps.forwarder.utils.interceptor.LoggingInterceptor
-import cn.ppps.forwarder.utils.interceptor.NoContentInterceptor
-import com.google.gson.Gson
+import cn.ppps.forwarder.utils.interceptor.ForwardHttpInterceptor
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
 import com.xuexiang.xhttp2.exception.ApiException
@@ -37,6 +36,10 @@ class WebhookUtils {
     companion object {
 
         private val TAG: String = WebhookUtils::class.java.simpleName
+        private val RECEIVE_TIME_REGEX = Regex("\\[receive_time(:(.*?))?]")
+        private val BASIC_AUTH_REGEX = Regex("^(https?://)([^:]+):([^@]+)@(.+)", RegexOption.IGNORE_CASE)
+        private val MD5_FUNC_REGEX = Regex("md5\\((.*?)\\)")
+        private val MD5_SEPARATOR_REGEX = Regex("'(.*?)'|\\+")
 
         fun sendMsg(
             setting: WebhookSetting,
@@ -61,7 +64,7 @@ class WebhookUtils {
             val deviceMark: String = SettingUtils.extraDeviceMark
             val appVersion: String = AppUtils.getAppVersionName()
             val simInfo: String = msgInfo.simInfo
-            val receiveTimeTag = Regex("\\[receive_time(:(.*?))?]")
+            val receiveTimeTag = RECEIVE_TIME_REGEX
 
             var sign = ""
             if (!TextUtils.isEmpty(setting.secret)) {
@@ -82,8 +85,7 @@ class WebhookUtils {
             webParams = replaceMd5Template(webParams, msgInfo, from, content, orgContent, deviceMark, appVersion, simInfo, receiveTimeTag, timestamp, sign)
 
             //支持HTTP基本认证(Basic Authentication)
-            val regex = "^(https?://)([^:]+):([^@]+)@(.+)"
-            val matches = Regex(regex, RegexOption.IGNORE_CASE).findAll(requestUrl).toList()
+            val matches = BASIC_AUTH_REGEX.findAll(requestUrl).toList()
                 .flatMap(MatchResult::groupValues)
             Log.i(TAG, "matches = $matches")
             if (matches.isNotEmpty()) {
@@ -110,7 +112,7 @@ class WebhookUtils {
             }
 
             val request = if (setting.method == "GET" && TextUtils.isEmpty(webParams)) {
-                setting.webServer += (if (setting.webServer.contains("?")) "&" else "?") + "from=" + URLEncoder.encode(
+                requestUrl += (if (requestUrl.contains("?")) "&" else "?") + "from=" + URLEncoder.encode(
                     from,
                     "UTF-8"
                 )
@@ -264,8 +266,7 @@ class WebhookUtils {
                 .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
                 .timeStamp(true) //url自动追加时间戳，避免缓存
-                .addInterceptor(LoggingInterceptor(logId)) //增加一个log拦截器, 记录请求日志
-                .addInterceptor(NoContentInterceptor(logId)) //拦截 HTTP 204 响应
+                .headers(ForwardHttpInterceptor.HEADER_INTERNAL_LOG_ID, logId.toString())
                 .execute(object : SimpleCallBack<String>() {
 
                     override fun onError(e: ApiException) {
@@ -290,15 +291,14 @@ class WebhookUtils {
         //JSON需要转义的字符
         private fun escapeJson(str: String?): String {
             if (str == null) return "null"
-            val jsonStr: String = Gson().toJson(str)
+            val jsonStr: String = RuleAndTaskCache.GSON.toJson(str)
             return if (jsonStr.length >= 2) jsonStr.substring(1, jsonStr.length - 1) else jsonStr
         }
 
         @SuppressLint("SimpleDateFormat")
         fun formatDateTime(currentTime: Date, format: String?): String {
             val actualFormat = format?.removePrefix(":") ?: "yyyy-MM-dd HH:mm:ss"
-            val dateFormat = SimpleDateFormat(actualFormat)
-            return dateFormat.format(currentTime)
+            return RuleAndTaskCache.formatDate(currentTime, actualFormat)
         }
 
         //提取 webParams 中 md5([变量名1]+[变量名2]+[变量名3]+'自定义内容') 替换为 md5 值
@@ -307,11 +307,9 @@ class WebhookUtils {
             from: String, content: String, orgContent: String, deviceMark: String, appVersion: String, simInfo: String,
             receiveTimeTag: Regex, timestamp: Long, sign: String
         ): String {
-            val regex = Regex("md5\\((.*?)\\)")
-            //去掉拼接符 + 并去掉自定义内容的单引号（引号内的 + 保留）
-            val separatorRegex = Regex("'(.*?)'|\\+")
-            return regex.replace(webParams) { matchResult ->
-                val md5String = matchResult.groupValues[1].replace(separatorRegex) { it.groupValues[1] }
+            if (!webParams.contains("md5(")) return webParams
+            return MD5_FUNC_REGEX.replace(webParams) { matchResult ->
+                val md5String = matchResult.groupValues[1].replace(MD5_SEPARATOR_REGEX) { it.groupValues[1] }
                 var replacedContent = msgInfo.replaceTemplate(md5String, "", "", "")
                 replacedContent = replacedContent
                     .replace("[from]", from)

@@ -11,7 +11,7 @@ import cn.ppps.forwarder.utils.RandomUtils
 import cn.ppps.forwarder.utils.SendUtils
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.interceptor.BasicAuthInterceptor
-import cn.ppps.forwarder.utils.interceptor.LoggingInterceptor
+import cn.ppps.forwarder.utils.interceptor.ForwardHttpInterceptor
 import com.google.gson.Gson
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.callback.SimpleCallBack
@@ -122,7 +122,7 @@ class BarkUtils {
                 .retryDelay(SettingUtils.requestDelayTime * 1000) //超时重试的延迟时间
                 .retryIncreaseDelay(SettingUtils.requestDelayTime * 1000) //超时重试叠加延时
                 .timeStamp(true) //url自动追加时间戳，避免缓存
-                .addInterceptor(LoggingInterceptor(logId)) //增加一个log拦截器, 记录请求日志
+                .headers(ForwardHttpInterceptor.HEADER_INTERNAL_LOG_ID, logId.toString())
                 .execute(object : SimpleCallBack<String>() {
 
                     override fun onError(e: ApiException) {

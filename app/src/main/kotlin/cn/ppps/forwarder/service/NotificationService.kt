@@ -6,37 +6,36 @@ import android.content.ComponentName
 import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import cn.ppps.forwarder.core.Core
 import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.entity.MsgInfo
+import cn.ppps.forwarder.utils.FastForwardPipeline
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PACKAGE_NAME
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SettingUtils
-import cn.ppps.forwarder.utils.Worker
-import cn.ppps.forwarder.workers.SendWorker
-import com.google.gson.Gson
+import cn.ppps.forwarder.utils.TASK_CONDITION_APP
 import com.xuexiang.xrouter.utils.TextUtils
 import com.xuexiang.xutil.display.ScreenUtils
 import java.util.Date
-
 
 @Suppress("PrivatePropertyName", "DEPRECATION")
 class NotificationService : NotificationListenerService() {
 
     private val TAG: String = NotificationService::class.java.simpleName
 
+    // 缓存解析后的自动消除额外 APP 包名集合，避免每次通知 split("\n")
+    @Volatile
+    private var cachedCancelExtraRaw: String = ""
+
+    @Volatile
+    private var cachedCancelExtraSet: Set<String> = emptySet()
+
     override fun onListenerConnected() {
         Log.d(TAG, "onListenerConnected")
     }
 
     override fun onListenerDisconnected() {
-        //纯客户端模式
         if (SettingUtils.enablePureClientMode) return
-
-        //总开关
         if (!SettingUtils.enableAppNotify) return
 
         Log.d(TAG, "通知侦听器断开连接 - 请求重新绑定")
@@ -48,39 +47,29 @@ class NotificationService : NotificationListenerService() {
     @SuppressLint("DiscouragedPrivateApi")
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         try {
-            //纯客户端模式
             if (SettingUtils.enablePureClientMode) return
 
-            //异常通知跳过
             val notification = sbn?.notification ?: return
             val extras = notification.extras ?: return
+            val from = sbn.packageName ?: return
+            if (PACKAGE_NAME == from) return
 
-            //自动消除额外APP通知
-            SettingUtils.cancelExtraAppNotify
-                .takeIf { it.isNotEmpty() }
-                ?.split("\n")
-                ?.forEach { app ->
-                    if (sbn.packageName == app.trim()) {
-                        Log.d(TAG, "自动消除额外APP通知：$app")
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                            cancelNotification(sbn.key)
-                        } else {
-                            cancelNotification(sbn.packageName, sbn.tag, sbn.id)
-                        }
-                        return@forEach
-                    }
-                }
+            // 1. O(1) 自动消除额外 APP 通知
+            val cancelExtraRaw = SettingUtils.cancelExtraAppNotify
+            if (cancelExtraRaw.isNotEmpty() && getCancelExtraPackages(cancelExtraRaw).contains(from)) {
+                Log.d(TAG, "自动消除额外APP通知：$from")
+                cancelStatusBarNotification(sbn)
+            }
 
+            // 2. 内存极速预判：既未开启通知转发（或无启用中的 app 规则），也无启用中的 app 自动任务时直接返回
+            val hasAppRules = SettingUtils.enableAppNotify && RuleAndTaskCache.hasActiveRules("app")
+            val hasAppTasks = RuleAndTaskCache.hasActiveTask(TASK_CONDITION_APP)
+            if (!hasAppRules && !hasAppTasks) return
 
-            //总开关
-            if (!SettingUtils.enableAppNotify) return
+            // 仅锁屏状态转发 APP 通知（当没有自动任务需要触发时可直接拦截）
+            val lockScreenBlocked = SettingUtils.enableNotUserPresent && !ScreenUtils.isScreenLock()
+            if (lockScreenBlocked && !hasAppTasks) return
 
-            //仅锁屏状态转发APP通知
-            if (SettingUtils.enableNotUserPresent && !ScreenUtils.isScreenLock()) return
-
-            val from = sbn.packageName
-            //自身通知跳过
-            if (PACKAGE_NAME == sbn.packageName) return
             // 标题
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() ?: ""
             // 通知内容
@@ -95,75 +84,60 @@ class NotificationService : NotificationListenerService() {
                 text = notification.tickerText.toString()
             }
 
-            //不处理空消息（标题跟内容都为空）
+            // 不处理空消息（标题跟内容都为空）
             if (TextUtils.isEmpty(title) && TextUtils.isEmpty(text)) return
 
-            //关键词黑名单：一行一个，支持正则，命中标题或内容则不转发
-            if (isInBlacklist(title, text)) {
-                Log.d(TAG, "命中APP通知关键词黑名单，跳过转发。title=$title, text=$text")
+            // 3. 预编译关键词黑名单过滤
+            if (RuleAndTaskCache.matchesBlacklist(SettingUtils.appNotifyBlacklist, title, text)) {
+                Log.d(TAG, "命中APP通知关键词黑名单，跳过转发。title=$title")
                 return
             }
 
-            val msgInfo = MsgInfo("app", from, text, Date(), title, -1)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Log.d(TAG, "消息的UID====>" + sbn.uid)
-                msgInfo.uid = sbn.uid
-            }
-            //TODO：自动消除通知（临时方案，重复查询换取准确性）
-            if (SettingUtils.enableCancelAppNotify) {
-                val ruleList: List<Rule> = Core.rule.getRuleList(msgInfo.type, 1, "SIM0")
-                for (rule in ruleList) {
-                    if (rule.checkMsg(msgInfo)) {
-                        Log.d(TAG, "自动消除通知")
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                            cancelNotification(sbn.key)
-                        } else {
-                            cancelNotification(sbn.packageName, sbn.tag, sbn.id)
-                        }
-                        break
-                    }
-                }
+            val uid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) sbn.uid else 0
+            val msgInfo = MsgInfo("app", from, text, Date(), title, -1, 0, 0, uid)
+
+            // 4. 在内存中一次性完成规则匹配（同时服务于自动消除通知和下游直通转发，消除原先的双倍 DB 查询与 99% 无效通知入队）
+            val matchedRules: List<Rule> = if (hasAppRules && !lockScreenBlocked) {
+                val rules = RuleAndTaskCache.getActiveRules("app", "SIM0")
+                rules.filter { it.checkMsg(msgInfo) }
+            } else {
+                emptyList()
             }
 
-            val request = OneTimeWorkRequestBuilder<SendWorker>().setInputData(
-                workDataOf(
-                    Worker.SEND_MSG_INFO to Gson().toJson(msgInfo),
-                )
-            ).build()
-            WorkManager.getInstance(applicationContext).enqueue(request)
+            if (SettingUtils.enableCancelAppNotify && matchedRules.isNotEmpty()) {
+                Log.d(TAG, "命中转发规则，自动消除通知：$from")
+                cancelStatusBarNotification(sbn)
+            }
 
+            // 未命中任何转发规则且无 APP 自动任务时，0 IO、0 协程直接丢弃！
+            if (matchedRules.isEmpty() && !hasAppTasks) return
+
+            FastForwardPipeline.enqueue(msgInfo, preMatchedRules = matchedRules)
         } catch (e: Exception) {
-            Log.e(TAG, "Parsing Notification failed: " + e.message.toString())
+            Log.e(TAG, "Parsing Notification failed: ${e.message}")
         }
-
     }
 
-    //关键词黑名单匹配：一行一个关键词，支持正则表达式，命中通知标题或内容任意一项即返回 true
-    private fun isInBlacklist(title: String, text: String): Boolean {
-        val blacklist = SettingUtils.appNotifyBlacklist
-        if (TextUtils.isEmpty(blacklist)) return false
+    private fun getCancelExtraPackages(raw: String): Set<String> {
+        if (raw == cachedCancelExtraRaw) return cachedCancelExtraSet
+        val parsed = raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toHashSet()
+        cachedCancelExtraSet = parsed
+        cachedCancelExtraRaw = raw
+        return parsed
+    }
 
-        for (line in blacklist.split("\n")) {
-            val keyword = line.trim()
-            if (keyword.isEmpty()) continue
-            try {
-                val regex = Regex(keyword)
-                if (regex.containsMatchIn(title) || regex.containsMatchIn(text)) {
-                    return true
-                }
-            } catch (e: Exception) {
-                //正则表达式非法时，降级为普通包含匹配
-                Log.w(TAG, "黑名单关键词正则非法，降级为包含匹配：$keyword, ${e.message}")
-                if (title.contains(keyword) || text.contains(keyword)) {
-                    return true
-                }
-            }
+    private fun cancelStatusBarNotification(sbn: StatusBarNotification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            cancelNotification(sbn.key)
+        } else {
+            cancelNotification(sbn.packageName, sbn.tag, sbn.id)
         }
-        return false
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         Log.d(TAG, "Removed Package Name : ${sbn?.packageName}")
     }
-
 }

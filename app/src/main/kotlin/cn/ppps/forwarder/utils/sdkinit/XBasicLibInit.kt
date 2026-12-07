@@ -5,6 +5,7 @@ import cn.ppps.forwarder.App
 import cn.ppps.forwarder.core.BaseActivity
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.XToastUtils
+import cn.ppps.forwarder.utils.interceptor.ForwardHttpInterceptor
 import com.xuexiang.xaop.XAOP
 import com.xuexiang.xhttp2.XHttp
 import com.xuexiang.xhttp2.XHttpSDK
@@ -66,12 +67,8 @@ class XBasicLibInit private constructor() {
             }
             //设置网络请求的全局基础地址
             XHttpSDK.setBaseUrl("https://gitee.com/")
-            //设置自定义的日志打印拦截器
-            //XHttpSDK.debug(LoggingInterceptor())
-            //设置动态参数添加拦截器
-            //XHttpSDK.addInterceptor(CustomDynamicInterceptor())
-            //请求失效校验拦截器
-            //XHttpSDK.addInterceptor(CustomExpiredInterceptor())
+            //全局共享单个无状态转发日志与2xx响应拦截器，避免每次请求克隆 OkHttpClient，复用全局连接池
+            XHttpSDK.addInterceptor(ForwardHttpInterceptor())
             //设置全局超时时间
             XHttp.getInstance()
                 .debug(App.isDebug)

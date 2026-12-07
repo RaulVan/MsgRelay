@@ -4,18 +4,15 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import com.google.gson.Gson
 import cn.ppps.forwarder.App
 import cn.ppps.forwarder.entity.MsgInfo
+import cn.ppps.forwarder.utils.FastForwardPipeline
 import cn.ppps.forwarder.utils.Log
 import cn.ppps.forwarder.utils.PhoneUtils
+import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SettingUtils
 import cn.ppps.forwarder.utils.SmsCommandUtils
-import cn.ppps.forwarder.utils.Worker
-import cn.ppps.forwarder.workers.SendWorker
+import cn.ppps.forwarder.utils.TASK_CONDITION_SMS
 import com.xuexiang.xrouter.utils.TextUtils
 import java.util.Date
 
@@ -24,8 +21,6 @@ import java.util.Date
 class SmsReceiver : BroadcastReceiver() {
 
     private var TAG = SmsReceiver::class.java.simpleName
-    private var from = ""
-    private var msg = ""
 
     override fun onReceive(context: Context, intent: Intent) {
         try {
@@ -39,6 +34,8 @@ class SmsReceiver : BroadcastReceiver() {
                 && intent.action != Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION
             ) return
 
+            var from = ""
+            val msgBuilder = StringBuilder()
             if (intent.action == Telephony.Sms.Intents.WAP_PUSH_RECEIVED_ACTION || intent.action == Telephony.Sms.Intents.WAP_PUSH_DELIVER_ACTION) {
                 val contentType = intent.type
                 if (contentType == "application/vnd.wap.mms-message") {
@@ -47,19 +44,20 @@ class SmsReceiver : BroadcastReceiver() {
                         val data = intent.getByteArrayExtra("data")
                         if (data != null) {
                             // 处理收到的 MMS 数据
-                            handleMmsData(context, data)
+                            handleMmsData(data, msgBuilder)
                         }
                     }
                 }
 
                 from = intent.getStringExtra("address") ?: ""
-                Log.d(TAG, "from = $from, msg = $msg")
+                Log.d(TAG, "from = $from, msg = $msgBuilder")
             } else {
                 for (smsMessage in Telephony.Sms.Intents.getMessagesFromIntent(intent)) {
-                    from = smsMessage.displayOriginatingAddress
-                    msg += smsMessage.messageBody
+                    from = smsMessage.displayOriginatingAddress ?: ""
+                    smsMessage.messageBody?.let { msgBuilder.append(it) }
                 }
             }
+            val msg = msgBuilder.toString()
             Log.d(TAG, "from = $from, msg = $msg")
 
             //短信指令
@@ -68,8 +66,10 @@ class SmsReceiver : BroadcastReceiver() {
                 return
             }
 
-            //总开关
-            if (!SettingUtils.enableSms) return
+            //总开关与内存规则/任务快速短路
+            val hasSmsTasks = RuleAndTaskCache.hasActiveTask(TASK_CONDITION_SMS)
+            if (!SettingUtils.enableSms && !hasSmsTasks) return
+            if (!RuleAndTaskCache.hasActiveRules("sms") && !hasSmsTasks) return
 
             //TODO：准确获取卡槽信息，目前测试结果只有 subscription 相对靠谱
             val slot = intent.extras?.getInt("slot") ?: -1
@@ -109,12 +109,8 @@ class SmsReceiver : BroadcastReceiver() {
             val msgInfo = MsgInfo("sms", from, msg, Date(), simInfo, simSlot, subscription)
             Log.d(TAG, "msgInfo = $msgInfo")
 
-            val request = OneTimeWorkRequestBuilder<SendWorker>().setInputData(
-                workDataOf(
-                    Worker.SEND_MSG_INFO to Gson().toJson(msgInfo)
-                )
-            ).build()
-            WorkManager.getInstance(context).enqueue(request)
+            // 走内存直通协程流水线，省去 WorkManager SQLite 持久化与调度延迟
+            FastForwardPipeline.enqueue(msgInfo, goAsync())
 
         } catch (e: Exception) {
             Log.e(TAG, "Parsing SMS failed: " + e.message.toString())
@@ -145,7 +141,7 @@ class SmsReceiver : BroadcastReceiver() {
         SmsCommandUtils.execute(context, smsCommand)
     }
 
-    private fun handleMmsData(context: Context, data: ByteArray) {
+    private fun handleMmsData(data: ByteArray, msgBuilder: StringBuilder) {
         try {
             val mmsClass = Class.forName("android.telephony.gsm.SmsMessage")
             val method = mmsClass.getDeclaredMethod("createFromPdu", ByteArray::class.java)
@@ -173,7 +169,7 @@ class SmsReceiver : BroadcastReceiver() {
                         // 处理文本信息
                         if (text != null) {
                             Log.d(TAG, "Text: $text")
-                            msg += text
+                            msgBuilder.append(text)
                         }
                     }
 
