@@ -133,7 +133,7 @@
     <string name="tipServiceRunning">Frpc内网穿透服务运行中</string>
     <string name="tipWaitService">正在启动服务</string>
 
-    <string name="app_name">讯转</string>
+    <string name="app_name">讯转OA</string>
     <string name="notification_content">讯转 · 低功耗实时转发</string>
     <!--Common-->
     <string name="cancel">取消</string>

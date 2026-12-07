@@ -132,7 +132,7 @@
     <string name="tipServiceRunning">Frpc service is running</string>
     <string name="tipWaitService">Starting service</string>
 
-    <string name="app_name">MsgRelay</string>
+    <string name="app_name">MsgRelay OA</string>
     <string name="notification_content">MsgRelay · Low-Power Relay</string>
     <!--Common-->
     <string name="cancel">Cancel</string>
