@@ -15,9 +15,9 @@
 
 ## Overview
 
-**MsgRelay (`cn.ppps.forwarder.oa`)** is a high-performance, ultra-low-power Android message relay and automation app optimized for 24/7 background operation while keeping full feature compatibility with upstream.
+**MsgRelay (`com.msgrelay.oa`)** is a high-performance, ultra-low-power Android message relay and automation app optimized for 24/7 background operation while keeping full feature compatibility with upstream.
 
-- **Independent Package ID**: Uses `cn.ppps.forwarder.oa`, allowing clean side-by-side installation with upstream without data conflicts.
+- **Independent Package ID**: Uses `com.msgrelay.oa`, allowing clean side-by-side installation with upstream without data conflicts.
 - **Zero Telemetry**: Completely removes Umeng analytics and third-party tracking SDKs; messages are transmitted strictly to user-configured endpoints.
 
 ---
