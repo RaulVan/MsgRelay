@@ -112,23 +112,35 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
 
     override fun initTitle(): TitleBar? {
         titleBar = super.initTitle()!!.setImmersive(false)
-        titleBar!!.disableLeftView()
-        titleBar!!.setTitle(R.string.menu_settings)
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_menu_notifications_white) {
-            @SingleClick
-            override fun performAction(view: View) {
-                GuideTipsDialog.showTipsForce(requireContext())
+        val section = arguments?.getString("section").orEmpty()
+        if (section.isEmpty()) {
+            titleBar!!.disableLeftView()
+            titleBar!!.setTitle(R.string.menu_settings)
+            titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_menu_notifications_white) {
+                @SingleClick
+                override fun performAction(view: View) {
+                    GuideTipsDialog.showTipsForce(requireContext())
+                }
+            })
+            titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_restore) {
+                @SingleClick
+                override fun performAction(view: View) {
+                    PageOption.to(CloneFragment::class.java)
+                        .putInt(KEY_DEFAULT_SELECTION, 1) //默认离线模式
+                        .setNewActivity(true)
+                        .open(this@SettingsFragment)
+                }
+            })
+        } else {
+            val titleRes = when (section) {
+                "forwarding" -> R.string.forwarding_function
+                "extra" -> R.string.extra_function
+                "keep_alive" -> R.string.keep_alive
+                "personalized" -> R.string.personalized_settings
+                else -> R.string.menu_settings
             }
-        })
-        titleBar!!.addAction(object : TitleBar.ImageAction(R.drawable.ic_restore) {
-            @SingleClick
-            override fun performAction(view: View) {
-                PageOption.to(CloneFragment::class.java)
-                    .putInt(KEY_DEFAULT_SELECTION, 1) //默认离线模式
-                    .setNewActivity(true)
-                    .open(this@SettingsFragment)
-            }
-        })
+            titleBar!!.setTitle(titleRes)
+        }
         return titleBar
     }
 
@@ -136,8 +148,21 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
         return activity as MainActivity?
     }
 
+    private fun openSettingsSection(section: String) {
+        PageOption.to(SettingsFragment::class.java)
+            .putString("section", section)
+            .setNewActivity(true)
+            .open(this)
+    }
+
     @SuppressLint("NewApi", "SetTextI18n")
     override fun initViews() {
+        val section = arguments?.getString("section").orEmpty()
+        binding!!.layoutSettingsHub.visibility = if (section.isEmpty()) View.VISIBLE else View.GONE
+        binding!!.sectionForwarding.visibility = if (section == "forwarding") View.VISIBLE else View.GONE
+        binding!!.sectionExtra.visibility = if (section == "extra") View.VISIBLE else View.GONE
+        binding!!.sectionKeepAlive.visibility = if (section == "keep_alive") View.VISIBLE else View.GONE
+        binding!!.sectionPersonalized.visibility = if (section == "personalized") View.VISIBLE else View.GONE
 
         //转发短信广播
         switchEnableSms(binding!!.sbEnableSms)
@@ -224,6 +249,10 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
     }
 
     override fun initListeners() {
+        binding!!.itemEntryForwarding.setOnClickListener(this)
+        binding!!.itemEntryExtra.setOnClickListener(this)
+        binding!!.itemEntryKeepAlive.setOnClickListener(this)
+        binding!!.itemEntryPersonalized.setOnClickListener(this)
         binding!!.itemEntryServer.setOnClickListener(this)
         binding!!.itemEntryClient.setOnClickListener(this)
         binding!!.itemEntryFrpc.setOnClickListener(this)
@@ -244,6 +273,10 @@ class SettingsFragment : BaseFragment<FragmentSettingsBinding?>(), View.OnClickL
     @SingleClick
     override fun onClick(v: View) {
         when (v.id) {
+            R.id.item_entry_forwarding -> openSettingsSection("forwarding")
+            R.id.item_entry_extra -> openSettingsSection("extra")
+            R.id.item_entry_keep_alive -> openSettingsSection("keep_alive")
+            R.id.item_entry_personalized -> openSettingsSection("personalized")
             R.id.item_entry_server -> openNewPage(ServerFragment::class.java)
             R.id.item_entry_client -> openNewPage(ClientFragment::class.java)
             R.id.item_entry_frpc -> getContainer()?.openFrpcPage()
