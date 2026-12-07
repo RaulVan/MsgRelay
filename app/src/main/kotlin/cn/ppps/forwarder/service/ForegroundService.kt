@@ -95,12 +95,12 @@ class ForegroundService : Service() {
         })
     }
 
-    // 振动控制
-    private lateinit var vibrationUtils: VibrationUtils
+    // 振动控制（懒加载：仅在实际触发警报动作时初始化，避免常驻持有硬件服务）
+    private var vibrationUtils: VibrationUtils? = null
     private var isVibrating = false
 
-    // 闪光灯控制
-    private lateinit var flashUtils: FlashUtils
+    // 闪光灯控制（懒加载：消除启动即绑定 CameraManager 导致常驻后台衍生 CameraManagerGl 硬件 Binder 线程）
+    private var flashUtils: FlashUtils? = null
     private var isFlash = false
 
     // 音乐播放器
@@ -109,12 +109,16 @@ class ForegroundService : Service() {
     private val alarmObserver = Observer<AlarmSetting> { alarm ->
         Log.d(TAG, "Received alarm: $alarm")
         //停止振动
-        if (vibrationUtils.isVibrating) {
-            vibrationUtils.stopVibration()
+        vibrationUtils?.let {
+            if (it.isVibrating) it.stopVibration()
         }
         //停止闪光灯
-        if (::flashUtils.isInitialized && flashUtils.isFlashing) {
-            flashUtils.stopFlashing()
+        flashUtils?.let {
+            if (it.isFlashing) it.stopFlashing()
+            if (alarm.action != "start") {
+                it.release()
+                flashUtils = null
+            }
         }
         //停止播放音乐
         alarmPlayer?.release()
@@ -190,17 +194,22 @@ class ForegroundService : Service() {
             //振动提醒
             if (alarm.repeatTimes >= 0) {
                 isVibrating = true
-                vibrationUtils.startVibration(alarm.vibrate, alarm.repeatTimes)
+                val vib = vibrationUtils ?: VibrationUtils(this).also { vibrationUtils = it }
+                vib.startVibration(alarm.vibrate, alarm.repeatTimes)
             }
             //闪光灯提醒
-            if (alarm.flashTimes >= 0 && ::flashUtils.isInitialized && flashUtils.isFlashSupported) {
-                isFlash = true
-                flashUtils.startFlashing(alarm.flash, alarm.flashTimes)
+            if (alarm.flashTimes >= 0) {
+                val flash = flashUtils ?: FlashUtils(this).also { flashUtils = it }
+                if (flash.isFlashSupported) {
+                    isFlash = true
+                    flash.startFlashing(alarm.flash, alarm.flashTimes)
+                }
             }
         }
     }
 
     companion object {
+        @Volatile
         var isRunning = false
     }
 
@@ -210,14 +219,8 @@ class ForegroundService : Service() {
         //纯客户端模式
         if (SettingUtils.enablePureClientMode) return
 
-        //创建通知渠道
+        //创建通知渠道（不在此处初始化 VibrationUtils / FlashUtils，杜绝无警报场景下常驻绑定 CameraService）
         createNotificationChannel()
-
-        //初始化振动
-        vibrationUtils = VibrationUtils(this)
-
-        //初始化闪光灯
-        flashUtils = FlashUtils(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -242,6 +245,12 @@ class ForegroundService : Service() {
                 ACTION_STOP_ALARM -> {
                     alarmPlayer?.release()
                     alarmPlayer = null
+                    vibrationUtils?.let { if (it.isVibrating) it.stopVibration() }
+                    flashUtils?.let {
+                        if (it.isFlashing) it.stopFlashing()
+                        it.release()
+                    }
+                    flashUtils = null
                     updateNotification(SettingUtils.notifyContent)
                 }
             }
@@ -252,9 +261,8 @@ class ForegroundService : Service() {
     override fun onDestroy() {
         //非纯客户端模式
         if (!SettingUtils.enablePureClientMode) stopForegroundService()
-        if (::flashUtils.isInitialized) {
-            flashUtils.release()
-        }
+        flashUtils?.release()
+        flashUtils = null
         super.onDestroy()
     }
 
@@ -270,8 +278,8 @@ class ForegroundService : Service() {
         startForeground(FRONT_NOTIFY_ID, notification)
 
         try {
-            //开关通知监听服务
-            if (SettingUtils.enableAppNotify && CommonUtils.isNotificationListenerServiceEnabled(this)) {
+            // 仅当通知监听服务已授权但尚未建立连接时才触发组件重绑，避免已连接状态下反复 disable/enable 组件引发系统服务抖动
+            if (SettingUtils.enableAppNotify && !NotificationService.isConnected && CommonUtils.isNotificationListenerServiceEnabled(this)) {
                 CommonUtils.toggleNotificationListenerService(this)
             }
 
@@ -336,13 +344,15 @@ class ForegroundService : Service() {
             alarmPlayer?.release()
             alarmPlayer = null
             //停止振动
-            if (vibrationUtils.isVibrating) {
-                vibrationUtils.stopVibration()
+            vibrationUtils?.let {
+                if (it.isVibrating) it.stopVibration()
             }
-            //停止闪光灯
-            if (::flashUtils.isInitialized && flashUtils.isFlashing) {
-                flashUtils.stopFlashing()
+            //停止闪光灯并释放相机句柄
+            flashUtils?.let {
+                if (it.isFlashing) it.stopFlashing()
+                it.release()
             }
+            flashUtils = null
         } catch (e: Exception) {
             handleException(e, "stopForegroundService")
         }

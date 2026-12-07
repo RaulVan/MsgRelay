@@ -2,6 +2,8 @@ package cn.ppps.forwarder.utils
 
 import android.app.ActivityManager
 import android.content.Context
+import cn.ppps.forwarder.service.ForegroundService
+import cn.ppps.forwarder.service.HttpServerService
 import io.reactivex.Completable
 import io.reactivex.Observable
 import io.reactivex.ObservableEmitter
@@ -15,18 +17,23 @@ class FrpcUtils private constructor() {
     companion object {
 
         fun waitService(serviceName: String, context: Context): Completable {
+            if (isServiceRunning(serviceName, context)) {
+                return Completable.complete()
+            }
             return Completable.fromObservable(
-                Observable.interval(3, 1, TimeUnit.SECONDS)
+                Observable.interval(300, 500, TimeUnit.MILLISECONDS)
+                    .take(20)
                     .takeUntil { isServiceRunning(serviceName, context) }
             )
         }
 
         fun isServiceRunning(serviceName: String, context: Context): Boolean {
+            if (serviceName == ForegroundService::class.java.name) return ForegroundService.isRunning
+            if (serviceName == HttpServerService::class.java.name) return HttpServerService.isRunning
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-            val runningServices = am.getRunningServices(Int.MAX_VALUE) //获取运行的服务,参数表示最多返回的数量
+            val runningServices = am.getRunningServices(128)
             for (runningServiceInfo in runningServices) {
-                val className = runningServiceInfo.service.className
-                if (className == serviceName) {
+                if (runningServiceInfo.service.className == serviceName) {
                     return true
                 }
             }

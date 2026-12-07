@@ -30,17 +30,24 @@ class NotificationService : NotificationListenerService() {
     @Volatile
     private var cachedCancelExtraSet: Set<String> = emptySet()
 
+    companion object {
+        @Volatile
+        var isConnected: Boolean = false
+    }
+
     override fun onListenerConnected() {
+        isConnected = true
         Log.d(TAG, "onListenerConnected")
     }
 
     override fun onListenerDisconnected() {
+        isConnected = false
         if (SettingUtils.enablePureClientMode) return
         if (!SettingUtils.enableAppNotify) return
 
         Log.d(TAG, "通知侦听器断开连接 - 请求重新绑定")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            requestRebind(ComponentName(this, NotificationListenerService::class.java))
+            requestRebind(ComponentName(this, NotificationService::class.java))
         }
     }
 

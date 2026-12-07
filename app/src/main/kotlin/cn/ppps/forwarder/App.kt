@@ -118,9 +118,11 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         var SystemAppList: MutableList<AppInfo> = mutableListOf()
 
         /**
-         * @return 当前app是否是调试开发模式
+         * @return 当前app是否是调试开发模式（默认关闭，仅当用户开启调试模式时启用，避免常驻开启框架调试拦截器）
          */
-        var isDebug: Boolean = BuildConfig.DEBUG
+        var isDebug: Boolean = false
+
+        fun isContextInitialized(): Boolean = ::context.isInitialized
 
         //Cactus相关
         val mEndDate = MutableLiveData<String>() //结束时间
@@ -130,7 +132,6 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         var mDisposable: Disposable? = null
         private var cactusStartElapsedMs: Long = 0L
         private var cactusBaseTimerSec: Long = 0L
-        private var dynamicReceiversRegistered = false
 
         //Location相关
         val LocationClient by lazy { LocationClient(context) }
@@ -225,49 +226,9 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
                 startService(locationServiceIntent)
             }
 
-            // 单例动态注册状态广播（Manifest 已移除静态重复声明，避免双重触发）
-            if (!dynamicReceiversRegistered) {
-                dynamicReceiversRegistered = true
-
-                //监听电量&充电状态变化
-                registerReceiver(BatteryReceiver(), IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-
-                //监听蓝牙状态变化
-                val bluetoothFilter = IntentFilter().apply {
-                    addAction(BluetoothDevice.ACTION_FOUND)
-                    addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
-                    addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
-                    addAction(BluetoothAdapter.ACTION_SCAN_MODE_CHANGED)
-                    addAction(BluetoothAdapter.ACTION_LOCAL_NAME_CHANGED)
-                    addAction(BluetoothAdapter.ACTION_CONNECTION_STATE_CHANGED)
-                    addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
-                    addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
-                    addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
-                }
-                registerReceiver(BluetoothReceiver(), bluetoothFilter)
-
-                //监听网络变化
-                val networkFilter = IntentFilter().apply {
-                    addAction(ConnectivityManager.CONNECTIVITY_ACTION)
-                    addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
-                    addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION)
-                }
-                registerReceiver(NetworkChangeReceiver(), networkFilter)
-
-                //监听锁屏&解锁
-                val lockScreenFilter = IntentFilter().apply {
-                    addAction(Intent.ACTION_SCREEN_OFF)
-                    addAction(Intent.ACTION_SCREEN_ON)
-                    addAction(Intent.ACTION_USER_PRESENT)
-                }
-                registerReceiver(LockScreenReceiver(), lockScreenFilter)
-            }
-            if (SettingUtils.enableBluetooth && RuleAndTaskCache.hasActiveTask(cn.ppps.forwarder.utils.TASK_CONDITION_BLUETOOTH)) {
-                val bluetoothScanServiceIntent = Intent(this, BluetoothScanService::class.java)
-                bluetoothScanServiceIntent.action = ACTION_START
-                startService(bluetoothScanServiceIntent)
-            }
-            //靠近听筒关屏
+            // 电量/蓝牙/网络/锁屏广播已改为由 RuleAndTaskCache -> DynamicReceiverManager 按启用中的自动任务动态注册，
+            // 当无对应自动任务时保持 0 广播订阅、0 空闲 IPC 唤醒。
+            // 靠近听筒关屏
             ProximitySensorScreenHelper.refresh(this)
             //Cactus 集成双进程前台服务，JobScheduler，onePix(一像素)，WorkManager，无声音乐
             if (SettingUtils.enableCactus) {
@@ -333,10 +294,10 @@ class App : Application(), CactusCallback, Configuration.Provider by Core {
         SharedPreference.init(applicationContext)
         // 服务端安全默认值迁移，必须早于任何服务端配置读取
         SecurityDefaults.migrate()
+        // 必须在 XBasicLibInit 之前同步调试开关，确保默认关闭 XUtil/XHttp/XPage/XAOP/XUI/XRouter 的全量调试日志与网络抓包拦截器
+        isDebug = SettingUtils.enableDebugMode
         // X系列基础库初始化
         XBasicLibInit.init(this)
-        // 初始化日志打印
-        isDebug = SettingUtils.enableDebugMode
         Log.init(applicationContext)
         // 转发历史工具类初始化
         HistoryUtils.init(applicationContext)

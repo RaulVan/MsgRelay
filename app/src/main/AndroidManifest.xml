@@ -264,7 +264,7 @@
             </intent-filter>
         </service>
 
-        <!-- BatteryReceiver / BluetoothReceiver / LockScreenReceiver / NetworkChangeReceiver 统一由 App.onCreate 单例动态注册，避免静态+动态双重触发 -->
+        <!-- BatteryReceiver / BluetoothReceiver / LockScreenReceiver / NetworkChangeReceiver 由 DynamicReceiverManager 按启用中的自动任务动态注册 -->
         <receiver
             android:name=".receiver.BootCompletedReceiver"
             android:defaultToDeviceProtectedStorage="true"
@@ -273,8 +273,6 @@
             tools:ignore="IntentFilterExportedReceiver">
             <intent-filter android:priority="2147483647">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
-                <action android:name="android.intent.action.USER_PRESENT" />
-                <action android:name="android.intent.action.PACKAGE_RESTARTED" />
                 <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>

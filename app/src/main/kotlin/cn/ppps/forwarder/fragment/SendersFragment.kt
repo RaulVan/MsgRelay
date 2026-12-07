@@ -5,6 +5,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.RecyclerView.RecycledViewPool
@@ -267,18 +269,18 @@ class SendersFragment : BaseFragment<FragmentSendersBinding?>(),
     override fun initListeners() {
         binding!!.recyclerView.adapter = adapter
 
-        //下拉刷新
-        binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
-            refreshLayout.layout.postDelayed({
-                //adapter!!.refresh()
-                lifecycleScope.launch {
-                    viewModel.setStatus(currentStatus).allSenders.collectLatest { adapter.submitData(it) }
-                }
-                refreshLayout.finishRefresh()
-            }, 200)
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.setStatus(currentStatus).allSenders
+                .flowWithLifecycle(viewLifecycleOwner.lifecycle, Lifecycle.State.STARTED)
+                .collectLatest { adapter.submitData(it) }
         }
 
-        binding!!.refreshLayout.autoRefresh()
+        //下拉刷新
+        binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
+            viewModel.setStatus(currentStatus)
+            adapter.refresh()
+            refreshLayout.finishRefresh()
+        }
     }
 
     override fun onItemClicked(view: View?, item: Sender) {

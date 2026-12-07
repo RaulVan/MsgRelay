@@ -1,10 +1,18 @@
 package cn.ppps.forwarder.utils.task
 
 import android.bluetooth.BluetoothAdapter
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.ConnectivityManager
+import android.net.wifi.WifiManager
 import android.os.BatteryManager
+import cn.ppps.forwarder.App
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.entity.LocationInfo
 import cn.ppps.forwarder.utils.BatteryUtils
+import cn.ppps.forwarder.utils.CommonUtils
+import cn.ppps.forwarder.utils.DynamicReceiverManager
 import cn.ppps.forwarder.utils.SP_DATA_SIM_SLOT
 import cn.ppps.forwarder.utils.SP_IPV4
 import cn.ppps.forwarder.utils.SP_IPV6
@@ -114,56 +122,203 @@ class TaskUtils private constructor() {
             }
         }
 
-        // ==================== 电池实时状态（纯内存 + 惰性字符串格式化） ====================
+        // ==================== 电池实时状态（按需内核粘性读取 + 5s TTL 内存缓存 + 惰性格式化） ====================
+
+        private const val BATTERY_CACHE_TTL_MS = 5_000L
+        private const val NETWORK_CACHE_TTL_MS = 10_000L
+
+        @Volatile
+        private var lastBatterySyncMs: Long = 0L
+
+        @Volatile
+        private var lastNetworkSyncMs: Long = 0L
+
+        @Volatile
+        private var lastIpListSyncMs: Long = 0L
 
         @Volatile
         private var customBatteryInfoOverride: String? = null
 
+        @Volatile
+        private var _batteryLevel: Int = 0
+
+        @Volatile
+        private var _batteryScale: Int = 100
+
+        @Volatile
+        private var _batteryPct: Float = 0.00F
+
+        @Volatile
+        private var _batteryStatus: Int = BatteryManager.BATTERY_STATUS_UNKNOWN
+
+        @Volatile
+        private var _batteryPlugged: Int = -1
+
+        @Volatile
+        private var _batteryVoltage: Int = 0
+
+        @Volatile
+        private var _batteryHealth: Int = BatteryManager.BATTERY_HEALTH_UNKNOWN
+
+        @Volatile
+        private var _batteryTemperatureRaw: Int = 0
+
+        @Volatile
+        private var _batteryTemperature: Int = 0
+
+        fun peekBatteryLevel(): Int = _batteryLevel
+        fun peekBatteryPlugged(): Int = _batteryPlugged
+        fun peekBatteryStatus(): Int = _batteryStatus
+        fun peekBatteryHealth(): Int = _batteryHealth
+        fun peekBatteryVoltage(): Int = _batteryVoltage
+        fun peekBatteryTemperature(): Int = _batteryTemperature
+
+        fun updateBatteryFromIntent(intent: Intent) {
+            val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
+            val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+            val tempRaw = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
+            _batteryLevel = level
+            _batteryScale = scale
+            _batteryPct = level.toFloat() / scale.toFloat() * 100f
+            _batteryPlugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
+            _batteryStatus = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            _batteryVoltage = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
+            _batteryTemperatureRaw = tempRaw
+            _batteryTemperature = tempRaw / 10
+            _batteryHealth = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
+            lastBatterySyncMs = System.currentTimeMillis()
+        }
+
+        /**
+         * 当未注册常驻 BatteryReceiver 时，仅在实际读取电池标签或条件时从系统粘性广播拉取快照并缓存 5 秒，
+         * 实现全天 0 次电量广播唤醒同时保持数据实时准确。
+         */
+        private fun ensureBatteryFresh() {
+            if (DynamicReceiverManager.isBatteryRegistered) return
+            val now = System.currentTimeMillis()
+            if (now - lastBatterySyncMs < BATTERY_CACHE_TTL_MS) return
+            if (!App.isContextInitialized()) return
+            lastBatterySyncMs = now
+            runCatching {
+                val sticky = App.context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                if (sticky != null) {
+                    updateBatteryFromIntent(sticky)
+                }
+            }
+        }
+
         // 电池信息：仅在模板替换或电量任务触发读取时按需格式化，避免每次广播拼接字符串
         var batteryInfo: String
-            get() = customBatteryInfoOverride ?: BatteryUtils.buildBatteryInfo(
-                level = batteryLevel,
-                scale = batteryScale,
-                voltage = batteryVoltage,
-                temperatureRaw = batteryTemperatureRaw,
-                status = batteryStatus,
-                health = batteryHealth,
-                plugged = batteryPlugged,
-            ).toString()
+            get() {
+                customBatteryInfoOverride?.let { return it }
+                ensureBatteryFresh()
+                return BatteryUtils.buildBatteryInfo(
+                    level = _batteryLevel,
+                    scale = _batteryScale,
+                    voltage = _batteryVoltage,
+                    temperatureRaw = _batteryTemperatureRaw,
+                    status = _batteryStatus,
+                    health = _batteryHealth,
+                    plugged = _batteryPlugged,
+                ).toString()
+            }
             set(value) {
                 customBatteryInfoOverride = value.takeIf { it.isNotEmpty() }
             }
 
-        @Volatile
-        var batteryLevel: Int = 0
+        var batteryLevel: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryLevel
+            }
+            set(value) {
+                _batteryLevel = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        @Volatile
-        var batteryScale: Int = 100
+        var batteryScale: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryScale
+            }
+            set(value) {
+                _batteryScale = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        @Volatile
-        var batteryPct: Float = 0.00F
+        var batteryPct: Float
+            get() {
+                ensureBatteryFresh()
+                return _batteryPct
+            }
+            set(value) {
+                _batteryPct = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        @Volatile
-        var batteryStatus: Int = BatteryManager.BATTERY_STATUS_UNKNOWN
+        var batteryStatus: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryStatus
+            }
+            set(value) {
+                _batteryStatus = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        @Volatile
-        var batteryPlugged: Int = -1
+        var batteryPlugged: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryPlugged
+            }
+            set(value) {
+                _batteryPlugged = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        @Volatile
-        var batteryVoltage: Int = 0
+        var batteryVoltage: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryVoltage
+            }
+            set(value) {
+                _batteryVoltage = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        @Volatile
-        var batteryHealth: Int = BatteryManager.BATTERY_HEALTH_UNKNOWN
+        var batteryHealth: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryHealth
+            }
+            set(value) {
+                _batteryHealth = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
         // 原始 0.1℃ 单位温度，供精确格式化使用
-        @Volatile
-        var batteryTemperatureRaw: Int = 0
+        var batteryTemperatureRaw: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryTemperatureRaw
+            }
+            set(value) {
+                _batteryTemperatureRaw = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
         // 电池温度（℃）
-        @Volatile
-        var batteryTemperature: Int = 0
+        var batteryTemperature: Int
+            get() {
+                ensureBatteryFresh()
+                return _batteryTemperature
+            }
+            set(value) {
+                _batteryTemperature = value
+                lastBatterySyncMs = System.currentTimeMillis()
+            }
 
-        // ==================== 网络、SIM、定位与蓝牙状态（内存缓存 + 变更写穿） ====================
+        // ==================== 网络、SIM、定位与蓝牙状态（内存缓存 + 按需刷新 + 变更写穿） ====================
 
         private var spNetworkState: Int by SharedPreference(SP_NETWORK_STATE, 0)
         private var spDataSimSlot: Int by SharedPreference(SP_DATA_SIM_SLOT, 0)
@@ -176,14 +331,64 @@ class TaskUtils private constructor() {
         private var spLocationNew: LocationInfo by SharedPreference(SP_LOCATION_INFO_NEW, LocationInfo())
         private var spLockScreenAction: String by SharedPreference(SP_LOCK_SCREEN_ACTION, "")
 
+        @Suppress("DEPRECATION")
+        private fun ensureNetworkStateFresh() {
+            if (DynamicReceiverManager.isNetworkRegistered) return
+            val now = System.currentTimeMillis()
+            if (now - lastNetworkSyncMs < NETWORK_CACHE_TTL_MS) return
+            if (!App.isContextInitialized()) return
+            lastNetworkSyncMs = now
+            runCatching {
+                val cm = App.context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+                val info = cm.activeNetworkInfo
+                if (info != null && info.isConnected) {
+                    when (info.type) {
+                        ConnectivityManager.TYPE_MOBILE -> {
+                            memNetworkState = 1
+                            memWifiSsid = ""
+                        }
+                        ConnectivityManager.TYPE_WIFI -> {
+                            memNetworkState = 2
+                            val wm = App.context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+                            val ssid = wm?.connectionInfo?.ssid?.replace("\"", "") ?: ""
+                            if (ssid.isNotEmpty() && ssid != "<unknown ssid>") {
+                                memWifiSsid = ssid
+                            }
+                        }
+                    }
+                } else {
+                    memNetworkState = 0
+                    memWifiSsid = ""
+                }
+            }
+        }
+
+        private fun ensureLocalIpsFresh() {
+            if (DynamicReceiverManager.isNetworkRegistered) return
+            val now = System.currentTimeMillis()
+            if (now - lastIpListSyncMs < NETWORK_CACHE_TTL_MS) return
+            if (!App.isContextInitialized()) return
+            lastIpListSyncMs = now
+            runCatching {
+                val ips = CommonUtils.getIPAddresses().filter { ip ->
+                    ip != "127.0.0.1" && ip != "::1" && !ip.startsWith("fe80:") && !ip.startsWith("fec0:")
+                }
+                memIpList = if (ips.isNotEmpty()) ips.joinToString("\n") else ""
+            }
+        }
+
         @Volatile
         private var memNetworkState: Int? = null
         var networkState: Int
-            get() = memNetworkState ?: spNetworkState.also { memNetworkState = it }
+            get() {
+                ensureNetworkStateFresh()
+                return memNetworkState ?: spNetworkState.also { memNetworkState = it }
+            }
             set(value) {
+                lastNetworkSyncMs = System.currentTimeMillis()
                 if (memNetworkState != value) {
                     memNetworkState = value
-                    spNetworkState = value
+                    if (App.isContextInitialized()) spNetworkState = value
                 }
             }
 
@@ -194,18 +399,22 @@ class TaskUtils private constructor() {
             set(value) {
                 if (memDataSimSlot != value) {
                     memDataSimSlot = value
-                    spDataSimSlot = value
+                    if (App.isContextInitialized()) spDataSimSlot = value
                 }
             }
 
         @Volatile
         private var memWifiSsid: String? = null
         var wifiSsid: String
-            get() = memWifiSsid ?: spWifiSsid.also { memWifiSsid = it }
+            get() {
+                ensureNetworkStateFresh()
+                return memWifiSsid ?: spWifiSsid.also { memWifiSsid = it }
+            }
             set(value) {
+                lastNetworkSyncMs = System.currentTimeMillis()
                 if (memWifiSsid != value) {
                     memWifiSsid = value
-                    spWifiSsid = value
+                    if (App.isContextInitialized()) spWifiSsid = value
                 }
             }
 
@@ -216,7 +425,7 @@ class TaskUtils private constructor() {
             set(value) {
                 if (memIpv4 != value) {
                     memIpv4 = value
-                    spIpv4 = value
+                    if (App.isContextInitialized()) spIpv4 = value
                 }
             }
 
@@ -227,18 +436,22 @@ class TaskUtils private constructor() {
             set(value) {
                 if (memIpv6 != value) {
                     memIpv6 = value
-                    spIpv6 = value
+                    if (App.isContextInitialized()) spIpv6 = value
                 }
             }
 
         @Volatile
         private var memIpList: String? = null
         var ipList: String
-            get() = memIpList ?: spIpList.also { memIpList = it }
+            get() {
+                ensureLocalIpsFresh()
+                return memIpList ?: spIpList.also { memIpList = it }
+            }
             set(value) {
+                lastIpListSyncMs = System.currentTimeMillis()
                 if (memIpList != value) {
                     memIpList = value
-                    spIpList = value
+                    if (App.isContextInitialized()) spIpList = value
                 }
             }
 

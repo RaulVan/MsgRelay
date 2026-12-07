@@ -6,6 +6,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.fragment.app.viewModels
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView.RecycledViewPool
 import com.alibaba.android.vlayout.VirtualLayoutManager
@@ -107,15 +109,17 @@ class FrpcFragment : BaseFragment<FragmentFrpcsBinding?>(), FrpcPagingAdapter.On
     }
 
     override fun initListeners() {
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewModel.allFrpc
+                .flowWithLifecycle(viewLifecycleOwner.lifecycle, Lifecycle.State.STARTED)
+                .collectLatest { adapter.submitData(it) }
+        }
+
         //下拉刷新
         binding!!.refreshLayout.setOnRefreshListener { refreshLayout: RefreshLayout ->
-            //adapter.refresh()
-            lifecycleScope.launch {
-                viewModel.allFrpc.collectLatest { adapter.submitData(it) }
-            }
+            adapter.refresh()
             refreshLayout.finishRefresh()
         }
-        binding!!.refreshLayout.autoRefresh()
 
         //更新时间
         LiveEventBus.get(EVENT_FRPC_UPDATE_CONFIG, Frpc::class.java).observe(this) {

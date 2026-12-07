@@ -4,10 +4,12 @@ import cn.ppps.forwarder.database.entity.Rule
 import cn.ppps.forwarder.entity.MsgInfo
 import cn.ppps.forwarder.utils.CHECK_CONTAIN
 import cn.ppps.forwarder.utils.CHECK_REGEX
+import cn.ppps.forwarder.utils.DynamicReceiverManager
 import cn.ppps.forwarder.utils.FILED_MSG_CONTENT
 import cn.ppps.forwarder.utils.FILED_PHONE_NUM
 import cn.ppps.forwarder.utils.RuleAndTaskCache
 import cn.ppps.forwarder.utils.SendUtils
+import cn.ppps.forwarder.utils.task.TaskUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -140,5 +142,23 @@ class PerformancePipelineTest {
         assertTrue("Expected hits > 0", hitCount > 0)
         // 10,000 次全流程（黑名单正则 + 去重 LRU + 3条复合正则规则）应在 200ms 内完成（通常 15~45ms，即 <0.005ms/条，相比原版 ~250ms/条 SQLite WorkManager 提速 > 10,000x）
         assertTrue("Benchmark took too long: ${elapsedMs}ms", elapsedMs < 500L)
+    }
+
+    @Test
+    fun testZeroBroadcastStandbyAndOnDemandBatteryCache() {
+        assertFalse(DynamicReceiverManager.isBatteryRegistered)
+        assertFalse(DynamicReceiverManager.isBluetoothRegistered)
+        assertFalse(DynamicReceiverManager.isNetworkRegistered)
+        assertFalse(DynamicReceiverManager.isLockScreenRegistered)
+
+        // 纯 JVM 无 Context 环境下按需读取与更新缓存应零异常且命中 TTL
+        TaskUtils.batteryLevel = 88
+        TaskUtils.batteryScale = 100
+        TaskUtils.batteryPct = 88.0f
+        TaskUtils.ipList = "192.168.1.10"
+
+        assertEquals(88, TaskUtils.batteryLevel)
+        assertEquals(88.0f, TaskUtils.batteryPct, 0.01f)
+        assertEquals("192.168.1.10", TaskUtils.ipList)
     }
 }

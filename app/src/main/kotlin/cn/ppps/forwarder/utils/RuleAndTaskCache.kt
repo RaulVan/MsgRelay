@@ -188,16 +188,40 @@ object RuleAndTaskCache {
             rulesByType.getOrPut(rule.type) { ArrayList() }.add(rule)
         }
 
-        // 3. 一次性加载全部启用中的 Task 并按 type 分组
+        // 3. 一次性加载全部启用中的 Task 并按 type 分组，同时提取所有主/次条件引用的类型集合
         val activeTasks = db.taskDao().getAllRaw(
             androidx.sqlite.db.SimpleSQLiteQuery("SELECT * FROM Task WHERE status = 1 ORDER BY id ASC")
         )
         val tasksByType = HashMap<Int, MutableList<Task>>(8)
+        val referencedConditionTypes = HashSet<Int>(8)
         for (task in activeTasks) {
             tasksByType.getOrPut(task.type) { ArrayList() }.add(task)
+            referencedConditionTypes.add(task.type)
+            if (task.conditions.isNotEmpty()) {
+                runCatching {
+                    val settings = GSON.fromJson(task.conditions, Array<cn.ppps.forwarder.entity.TaskSetting>::class.java)
+                    settings?.forEach { referencedConditionTypes.add(it.type) }
+                }
+            }
         }
 
-        // 若地理围栏任务的有无发生切换且定位服务正在运行，通知 LocationService 动态切换主动/被动低功耗模式
+        // 4. 按需动态同步系统广播订阅（0 自动任务时彻底注销电量/锁屏/网络/蓝牙广播，实现零空闲唤醒）
+        runCatching {
+            DynamicReceiverManager.sync(App.context, tasksByType.keys, referencedConditionTypes)
+        }
+
+        // 5. 若蓝牙任务的有无发生变化，按需启停蓝牙扫描服务
+        val hasBluetoothTask = referencedConditionTypes.contains(TASK_CONDITION_BLUETOOTH)
+        if (SettingUtils.enableBluetooth && hasBluetoothTask) {
+            runCatching {
+                val intent = android.content.Intent(App.context, cn.ppps.forwarder.service.BluetoothScanService::class.java).apply {
+                    action = ACTION_START
+                }
+                App.context.startService(intent)
+            }
+        }
+
+        // 6. 若地理围栏任务的有无发生切换且定位服务正在运行，通知 LocationService 动态切换主动/被动低功耗模式
         val oldGeofence = prev != null && (!prev.activeTasksByType[TASK_CONDITION_TO_ADDRESS].isNullOrEmpty()
                 || !prev.activeTasksByType[TASK_CONDITION_LEAVE_ADDRESS].isNullOrEmpty())
         val newGeofence = !tasksByType[TASK_CONDITION_TO_ADDRESS].isNullOrEmpty()

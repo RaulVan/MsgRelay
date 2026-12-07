@@ -18,6 +18,11 @@ class HttpServerService : Service(), Server.ServerListener {
 
     private val TAG: String = HttpServerService::class.java.simpleName
 
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
+    }
+
     //是否已成功 startup，用于避免未启动时在 onDestroy 触发 server 的惰性初始化
     private var serverStarted: Boolean = false
 
@@ -62,6 +67,7 @@ class HttpServerService : Service(), Server.ServerListener {
         Log.i(TAG, "onCreate: ")
         server.startup()
         serverStarted = true
+        isRunning = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -76,6 +82,7 @@ class HttpServerService : Service(), Server.ServerListener {
         if (SettingUtils.enablePureClientMode) return
 
         Log.i(TAG, "onDestroy: ")
+        isRunning = false
         //未成功启动过就不要触碰 server，否则会先惰性构造再关闭
         if (serverStarted) {
             server.shutdown()
@@ -84,14 +91,17 @@ class HttpServerService : Service(), Server.ServerListener {
     }
 
     override fun onException(e: Exception?) {
+        isRunning = false
         Log.i(TAG, "onException: ")
     }
 
     override fun onStarted() {
+        isRunning = true
         Log.i(TAG, "onStarted: ")
     }
 
     override fun onStopped() {
+        isRunning = false
         Log.i(TAG, "onStopped: ")
     }
 }

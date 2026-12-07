@@ -190,13 +190,14 @@ class MainActivity : BaseActivity<ActivityMainBinding?>(), DrawerAdapter.OnItemS
         }
     }
 
-    //按返回键不退出回到桌面
+    // 按返回键：若侧滑抽屉打开则先收起；否则销毁 Activity 释放 UI 视图树与 Mali/HWUI GPU 渲染线程（后台由 ForegroundService + NotificationService 无头常驻）
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        val intent = Intent(Intent.ACTION_MAIN)
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-        intent.addCategory(Intent.CATEGORY_HOME)
-        startActivity(intent)
+        if (::mSlidingRootNav.isInitialized && isMenuOpen()) {
+            closeMenu()
+            return
+        }
+        finish()
     }
 
     fun openMenu() {

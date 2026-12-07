@@ -125,7 +125,7 @@ class NetworkWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     }
                 }
 
-                val isHttpServerRunning = ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")
+                val isHttpServerRunning = cn.ppps.forwarder.service.HttpServerService.isRunning
                 if (ipv4Pattern.matches(ipv4)) {
                     msg.append(getString(R.string.ipv4)).append(": ").append(ipv4).append("\n")
                     if (isHttpServerRunning) {

@@ -25,38 +25,24 @@ class BatteryReceiver : BroadcastReceiver() {
         if (context == null || intent?.action != Intent.ACTION_BATTERY_CHANGED) return
 
         // 纯内存记录数值快照（<1μs，零字符串拼接、零 SharedPreferences 磁盘写入）
-        val levelNew = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, 0)
-        val levelOld = TaskUtils.batteryLevel
+        val levelOld = TaskUtils.peekBatteryLevel()
+        val pluggedOld = TaskUtils.peekBatteryPlugged()
+        val statusOld = TaskUtils.peekBatteryStatus()
+        val healthOld = TaskUtils.peekBatteryHealth()
+
+        TaskUtils.updateBatteryFromIntent(intent)
+
+        val levelNew = TaskUtils.peekBatteryLevel()
+        val pluggedNew = TaskUtils.peekBatteryPlugged()
+        val statusNew = TaskUtils.peekBatteryStatus()
+        val healthNew = TaskUtils.peekBatteryHealth()
+        val voltage = TaskUtils.peekBatteryVoltage()
+        val temperature = TaskUtils.peekBatteryTemperature()
+
         val isLevelChanged = levelNew != levelOld
-        TaskUtils.batteryLevel = levelNew
-
-        val scale: Int = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
-        TaskUtils.batteryScale = scale
-        TaskUtils.batteryPct = levelNew.toFloat() / scale.toFloat() * 100f
-
-        val pluggedNew: Int = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, -1)
-        val pluggedOld = TaskUtils.batteryPlugged
         val isPluggedChanged = pluggedNew != pluggedOld
-        TaskUtils.batteryPlugged = pluggedNew
-
-        val statusNew: Int = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        val statusOld = TaskUtils.batteryStatus
         val isStatusChanged = statusNew != statusOld
-        TaskUtils.batteryStatus = statusNew
-
-        val voltage: Int = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0)
-        TaskUtils.batteryVoltage = voltage
-
-        // EXTRA_TEMPERATURE 单位为 0.1℃，保留原始值供精确格式化，同时换算整数 ℃ 供任务条件判断
-        val tempRaw: Int = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0)
-        TaskUtils.batteryTemperatureRaw = tempRaw
-        val temperature: Int = tempRaw / 10
-        TaskUtils.batteryTemperature = temperature
-
-        val healthNew: Int = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
-        val healthOld = TaskUtils.batteryHealth
         val isHealthChanged = healthNew != healthOld
-        TaskUtils.batteryHealth = healthNew
 
         // 1. 电量百分比改变：仅当存在启用中的"电量提醒"自动任务时才入队，消除无任务空转
         if (isLevelChanged && levelOld > 0 && RuleAndTaskCache.hasActiveTask(TASK_CONDITION_BATTERY)) {

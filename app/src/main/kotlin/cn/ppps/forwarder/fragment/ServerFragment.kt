@@ -51,12 +51,14 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
     private var appContext: App? = null
     private var isUpdatingLocalIpOnly = false
 
-    //定时更新界面
+    // 仅在页面前台可见（onResume ~ onPause）时低频同步按钮状态，读取内存标志位替代 1Hz ActivityManager 跨进程 IPC 轮询
     private val handler: Handler = Handler(Looper.getMainLooper())
+    private var cachedListenIp: String = "127.0.0.1"
+    private var lastIpResolveMs: Long = 0L
     private val runnable: Runnable = object : Runnable {
         override fun run() {
-            handler.postDelayed(this, 1000) //每隔1秒刷新一次
             refreshButtonText()
+            handler.postDelayed(this, 2000)
         }
     }
 
@@ -86,8 +88,8 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
         binding!!.scbServerAutorun.setOnCheckedChangeListener { _: SmoothCheckBox, isChecked: Boolean ->
             HttpServerUtils.enableServerAutorun = isChecked
         }
-        //启动更新UI定时器
-        handler.post(runnable)
+        // 立即刷新一次；周期性同步由 onResume / onPause 按可见生命周期托管，防止退后台后持续每秒唤醒 CPU
+        refreshButtonText()
 
         initLocalIpOnly()
 
@@ -490,16 +492,20 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
     private fun displayListenIp(): String {
         if (HttpServerUtils.serverLocalIpOnly) return "127.0.0.1"
 
-        return try {
+        val now = System.currentTimeMillis()
+        if (now - lastIpResolveMs < 5000L) return cachedListenIp
+        lastIpResolveMs = now
+        cachedListenIp = try {
             NetworkUtils.getLocalInetAddress().hostAddress ?: "127.0.0.1"
         } catch (e: Exception) {
             Log.e("ServerFragment", "Unable to get local IP address: ${e.message}")
             "127.0.0.1"
         }
+        return cachedListenIp
     }
 
     private fun restartHttpServerIfRunning() {
-        if (!ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) return
+        if (!HttpServerService.isRunning) return
         Intent(appContext, HttpServerService::class.java).also {
             appContext?.stopService(it)
             appContext?.startService(it)
@@ -513,16 +519,17 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
         }
     }
 
-    //刷新按钮
+    //刷新按钮（纯内存读取 HttpServerService.isRunning，零 Binder IPC 开销）
     private fun refreshButtonText() {
-        if (ServiceUtils.isServiceRunning("cn.ppps.forwarder.service.HttpServerService")) {
-            binding!!.btnToggleServer.text = resources.getText(R.string.stop_server)
-            binding!!.ivCopy.visibility = View.VISIBLE
-            binding!!.tvServerTips.text = getString(R.string.http_server_running, displayListenIp(), HttpServerUtils.serverPort)
+        val b = binding ?: return
+        if (HttpServerService.isRunning) {
+            b.btnToggleServer.text = resources.getText(R.string.stop_server)
+            b.ivCopy.visibility = View.VISIBLE
+            b.tvServerTips.text = getString(R.string.http_server_running, displayListenIp(), HttpServerUtils.serverPort)
         } else {
-            binding!!.btnToggleServer.text = resources.getText(R.string.start_server)
-            binding!!.tvServerTips.text = getString(R.string.http_server_stopped)
-            binding!!.ivCopy.visibility = View.GONE
+            b.btnToggleServer.text = resources.getText(R.string.start_server)
+            b.tvServerTips.text = getString(R.string.http_server_stopped)
+            b.ivCopy.visibility = View.GONE
         }
     }
 
@@ -661,10 +668,20 @@ class ServerFragment : BaseFragment<FragmentServerBinding?>(), View.OnClickListe
             })
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-        //取消定时器
+    override fun onResume() {
+        super.onResume()
         handler.removeCallbacks(runnable)
+        handler.post(runnable)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(runnable)
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(runnable)
+        super.onDestroy()
     }
 
     //获取Download的子目录
