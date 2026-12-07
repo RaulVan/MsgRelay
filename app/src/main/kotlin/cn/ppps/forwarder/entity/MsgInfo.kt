@@ -172,6 +172,11 @@ data class MsgInfo(
         }
     }
 
+    //对外提供正则替换能力：供发送通道对已渲染内容执行 正则===替换 规则（每行一条），如提取验证码
+    fun applyRegexReplace(content: String, regexReplace: String): String {
+        return content.regexReplace(regexReplace)
+    }
+
     //替换标签（支持正则替换）
     private fun String.replaceTag(tag: String, info: String, encoderName: String = "", ignoreCase: Boolean = true): String {
         var result = when (encoderName) {

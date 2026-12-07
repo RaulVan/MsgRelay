@@ -24,6 +24,7 @@ import cn.ppps.forwarder.entity.setting.UrlSchemeSetting
 import cn.ppps.forwarder.entity.setting.WebhookSetting
 import cn.ppps.forwarder.entity.setting.WeworkAgentSetting
 import cn.ppps.forwarder.entity.setting.WeworkRobotSetting
+import cn.ppps.forwarder.entity.setting.WxpusherSetting
 import cn.ppps.forwarder.utils.sender.BarkUtils
 import cn.ppps.forwarder.utils.sender.DingtalkGroupRobotUtils
 import cn.ppps.forwarder.utils.sender.DingtalkInnerRobotUtils
@@ -40,6 +41,8 @@ import cn.ppps.forwarder.utils.sender.UrlSchemeUtils
 import cn.ppps.forwarder.utils.sender.WebhookUtils
 import cn.ppps.forwarder.utils.sender.WeworkAgentUtils
 import cn.ppps.forwarder.utils.sender.WeworkRobotUtils
+import cn.ppps.forwarder.utils.sender.WxpusherUtils
+import com.google.gson.Gson
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xutil.resource.ResUtils.getString
 import kotlinx.coroutines.Dispatchers
@@ -264,6 +267,11 @@ object SendUtils {
                 TYPE_SOCKET -> {
                     val settingVo = RuleAndTaskCache.getParsedSenderSetting(sender, SocketSetting::class.java)
                     SocketUtils.sendMsg(settingVo, msgInfo, rule, senderIndex, logId, msgId)
+                }
+
+                TYPE_WXPUSHER -> {
+                    val settingVo = Gson().fromJson(sender.jsonSetting, WxpusherSetting::class.java)
+                    WxpusherUtils.sendMsg(settingVo, msgInfo, rule, senderIndex, logId, msgId)
                 }
 
                 else -> {
