@@ -28,7 +28,7 @@ import cn.ppps.forwarder.utils.TAG_LIST
 @Database(
     entities = [Frpc::class, Msg::class, Logs::class, Rule::class, Sender::class, Task::class],
     views = [LogsDetail::class],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 @TypeConverters(ConvertersDate::class)
@@ -54,7 +54,8 @@ abstract class AppDatabase : RoomDatabase() {
         private fun buildDatabase(context: Context): AppDatabase {
             val builder = Room.databaseBuilder(
                 context.applicationContext, AppDatabase::class.java, DATABASE_NAME
-            ).allowMainThreadQueries() //TODO:允许主线程访问，后面再优化
+            ).setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
+                .allowMainThreadQueries() //保留老UI同步读取兼容，热路径全部走内存缓存与IO协程
                 .addCallback(object : Callback() {
                     override fun onCreate(db: SupportSQLiteDatabase) {
                         //fillInDb(context.applicationContext)
@@ -112,6 +113,7 @@ custom_domains = smsf.demo.com
                     MIGRATION_18_19,
                     MIGRATION_19_20,
                     MIGRATION_20_21,
+                    MIGRATION_21_22,
                 )
 
             /*if (BuildConfig.DEBUG) {
@@ -465,6 +467,18 @@ CREATE TABLE "Task" (
         private val MIGRATION_20_21 = object : Migration(20, 21) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 database.execSQL("Alter table rule add column title TEXT NOT NULL DEFAULT '' ")
+            }
+        }
+
+        //补充高频查询复合索引，消除全表扫描
+        private val MIGRATION_21_22 = object : Migration(21, 22) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_Logs_type_id` ON `Logs` (`type`, `id`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_Logs_type_forward_status` ON `Logs` (`type`, `forward_status`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_Logs_time_forward_status` ON `Logs` (`time`, `forward_status`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_Rule_type_status_sim_slot` ON `Rule` (`type`, `status`, `sim_slot`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_Task_status_type` ON `Task` (`status`, `type`)")
+                database.execSQL("CREATE INDEX IF NOT EXISTS `index_Msg_time` ON `Msg` (`time`)")
             }
         }
 

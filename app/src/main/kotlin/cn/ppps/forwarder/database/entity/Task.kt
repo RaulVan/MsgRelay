@@ -3,6 +3,7 @@ package cn.ppps.forwarder.database.entity
 import android.os.Parcelable
 import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import cn.ppps.forwarder.R
 import cn.ppps.forwarder.utils.STATUS_OFF
@@ -11,7 +12,12 @@ import kotlinx.parcelize.Parcelize
 import java.util.Date
 
 @Parcelize
-@Entity(tableName = "Task")
+@Entity(
+    tableName = "Task",
+    indices = [
+        Index(name = "index_Task_status_type", value = ["status", "type"]),
+    ]
+)
 data class Task(
     @PrimaryKey(autoGenerate = true) var id: Long = 0,
     @ColumnInfo(name = "type", defaultValue = "1") var type: Int = 1, // 任务类型：＜1000为任务模板，>=1000为自定义任务

@@ -13,7 +13,8 @@ import java.util.Date
 @Entity(
     tableName = "Msg",
     indices = [
-        Index(value = ["id"], unique = true)
+        Index(value = ["id"], unique = true),
+        Index(name = "index_Msg_time", value = ["time"]),
     ]
 )
 data class Msg(

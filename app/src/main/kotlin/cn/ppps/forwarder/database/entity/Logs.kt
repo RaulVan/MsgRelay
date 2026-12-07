@@ -40,6 +40,9 @@ import java.util.Date
         Index(value = ["msg_id"]),
         Index(value = ["rule_id"]),
         Index(value = ["sender_id"]),
+        Index(name = "index_Logs_type_id", value = ["type", "id"]),
+        Index(name = "index_Logs_type_forward_status", value = ["type", "forward_status"]),
+        Index(name = "index_Logs_time_forward_status", value = ["time", "forward_status"]),
     ]
 )
 data class Logs(
