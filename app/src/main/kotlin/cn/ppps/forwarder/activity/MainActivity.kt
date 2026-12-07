@@ -12,6 +12,7 @@ import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -45,6 +46,9 @@ import com.hjq.permissions.permission.PermissionLists
 import com.hjq.permissions.permission.base.IPermission
 import com.jeremyliao.liveeventbus.LiveEventBus
 import com.xuexiang.xhttp2.XHttp
+import com.xuexiang.xpage.base.XPageFragment
+import com.xuexiang.xpage.core.CoreSwitchBean
+import com.xuexiang.xpage.enums.CoreAnim
 import com.xuexiang.xhttp2.callback.DownloadProgressCallBack
 import com.xuexiang.xhttp2.exception.ApiException
 import com.xuexiang.xui.XUI.getContext
@@ -69,7 +73,7 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
         val pill: View,
         val icon: ImageView,
         val label: TextView,
-        val pageClass: Class<*>,
+        val pageClass: Class<out XPageFragment>,
     )
 
     private lateinit var navTabs: List<NavTab>
@@ -189,8 +193,23 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
             tab.label.setTypeface(null, if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
 
-        @Suppress("UNCHECKED_CAST")
-        switchPage(navTabs[index].pageClass as Class<out com.xuexiang.xpage.base.XPageFragment>)
+        updateStatusBarForTab(index)
+
+        // 无左右滑动动画，切换 TabItem 直接进入对应页面
+        openPage(
+            CoreSwitchBean(navTabs[index].pageClass)
+                .setAddToBackStack(false)
+                .setAnim(CoreAnim.none)
+        )
+    }
+
+    private fun updateStatusBarForTab(index: Int) {
+        val isLightHeader = index == 0
+        window.statusBarColor = ContextCompat.getColor(
+            this,
+            if (isLightHeader) R.color.ui_page_bg else R.color.ui_brand_primary
+        )
+        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars = isLightHeader
     }
 
     private fun initData() {
