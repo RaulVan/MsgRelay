@@ -23,6 +23,11 @@ class LogsRepository(private val logsDao: LogsDao) {
 
     fun getOne(id: Long) = logsDao.getOne(id)
 
+    suspend fun countSince(startTime: Long): Int = logsDao.countSince(startTime)
+
+    suspend fun countSinceByStatus(startTime: Long, forwardStatus: Int): Int =
+        logsDao.countSinceByStatus(startTime, forwardStatus)
+
     fun getIdsByTimeAndStatus(hours: Int, statusList: List<Int>): List<Logs> {
         var sql = "SELECT * FROM Logs WHERE 1=1"
         if (hours > 0) {

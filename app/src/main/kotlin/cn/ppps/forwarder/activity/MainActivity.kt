@@ -29,6 +29,7 @@ import cn.ppps.forwarder.fragment.TasksFragment
 import cn.ppps.forwarder.service.ForegroundService
 import cn.ppps.forwarder.utils.ACTION_START
 import cn.ppps.forwarder.utils.CommonUtils.Companion.restartApplication
+import cn.ppps.forwarder.utils.CommonUtils.Companion.showPrivacyDialog
 import cn.ppps.forwarder.utils.EVENT_LOAD_APP_LIST
 import cn.ppps.forwarder.utils.FRPC_LIB_DOWNLOAD_URL
 import cn.ppps.forwarder.utils.FRPC_LIB_VERSION
@@ -51,6 +52,7 @@ import com.xuexiang.xui.utils.WidgetUtils
 import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.GravityEnum
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
+import com.xuexiang.xutil.app.ActivityUtils
 import com.xuexiang.xutil.file.FileUtils
 import com.xuexiang.xutil.net.NetworkUtils
 import java.io.File
@@ -79,8 +81,28 @@ class MainActivity : BaseActivity<ActivityMainBinding?>() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // 直接以 MainActivity 作为桌面入口：若启用了纯任务/纯客户端模式则直接分流
+        if (SettingUtils.enablePureTaskMode) {
+            ActivityUtils.startActivity(TaskActivity::class.java)
+            finish()
+            return
+        }
+        if (SettingUtils.enablePureClientMode) {
+            ActivityUtils.startActivity(ClientActivity::class.java)
+            finish()
+            return
+        }
+
         initData()
         initViews()
+
+        // 首次安装未同意隐私协议时，在首页弹出确认弹窗（替代原 SplashActivity 逻辑）
+        if (!SettingUtils.isAgreePrivacy) {
+            showPrivacyDialog(this) { dialog: MaterialDialog, _: DialogAction? ->
+                dialog.dismiss()
+                SettingUtils.isAgreePrivacy = true
+            }
+        }
 
         //不在最近任务列表中显示
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && SettingUtils.enableExcludeFromRecents) {
