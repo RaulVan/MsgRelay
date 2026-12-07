@@ -52,7 +52,7 @@ class NotificationService : NotificationListenerService() {
             val notification = sbn?.notification ?: return
             val extras = notification.extras ?: return
             val from = sbn.packageName ?: return
-            if (PACKAGE_NAME == from) return
+            if (packageName == from || PACKAGE_NAME == from) return
 
             // 1. O(1) 自动消除额外 APP 通知
             val cancelExtraRaw = SettingUtils.cancelExtraAppNotify
@@ -112,6 +112,7 @@ class NotificationService : NotificationListenerService() {
             // 未命中任何转发规则且无 APP 自动任务时，0 IO、0 协程直接丢弃！
             if (matchedRules.isEmpty() && !hasAppTasks) return
 
+            Log.d(TAG, "Matched ${matchedRules.size} rules for $from, dispatching FastForwardPipeline")
             FastForwardPipeline.enqueue(msgInfo, preMatchedRules = matchedRules)
         } catch (e: Exception) {
             Log.e(TAG, "Parsing Notification failed: ${e.message}")
