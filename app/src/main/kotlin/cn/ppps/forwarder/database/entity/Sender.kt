@@ -23,6 +23,7 @@ import cn.ppps.forwarder.utils.TYPE_WEBHOOK
 import cn.ppps.forwarder.utils.TYPE_WEWORK_AGENT
 import cn.ppps.forwarder.utils.TYPE_WEWORK_ROBOT
 import cn.ppps.forwarder.utils.TYPE_WXPUSHER
+import cn.ppps.forwarder.utils.TYPE_WPUSH
 import kotlinx.parcelize.Parcelize
 import java.util.Date
 
@@ -57,6 +58,7 @@ data class Sender(
             TYPE_URL_SCHEME -> R.drawable.icon_url_scheme
             TYPE_SOCKET -> R.drawable.icon_socket
             TYPE_WXPUSHER -> R.drawable.icon_wxpusher
+            TYPE_WPUSH -> R.drawable.icon_wpush
             else -> R.drawable.icon_sms
         }
 
