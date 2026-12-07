@@ -1,6 +1,6 @@
-![SmsForwarderOA](pic/SmsForwarderOA.png)
+![MsgRelay](pic/MsgRelay.png)
 
-# SmsForwarderOA（短信转发器OA）
+# 讯转（MsgRelay）
 
 > 本项目基于 [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) 二次开发，遵循并保留原项目 **BSD-2-Clause** 开源协议。
 
@@ -15,7 +15,7 @@
 
 ## 项目简介
 
-**短信转发器OA（`cn.ppps.forwarder.oa`）** 是一款面向长期后台常驻场景深度优化的 Android 消息转发与自动化工具，可在保留原版完整功能的基础上，显著降低后台常驻耗电、内存占用与消息转发延迟。
+**讯转 / MsgRelay（`cn.ppps.forwarder.oa`）** 是一款面向长期后台常驻场景深度优化的 Android 消息转发与自动化工具，可在保留原版完整功能的基础上，显著降低后台常驻耗电、内存占用与消息转发延迟。
 
 - **独立包名共存**：使用独立包名 `cn.ppps.forwarder.oa`，可与原版共存安装，互不覆盖数据。
 - **零统计上报**：已彻底移除友盟统计等第三方遥测与服务端上报埋点，所有消息仅按用户配置的规则流转。
@@ -31,7 +31,7 @@
 
 ---
 
-## OA 版主要优化
+## 讯转（MsgRelay）主要优化
 
 1. **极速内存直通转发流水线**：
    - 构建 `RuleAndTaskCache` 内存热缓存（Room `InvalidationTracker` 实时同步、预编译正则与语法树、消除 N+1 查询）；

@@ -4,7 +4,7 @@
 
 一、本项目及上游原项目许可声明（BSD 2-Clause License）
 --------------------------------------------------------------------------------
-本项目（短信转发器OA / SmsForwarderOA，https://github.com/RaulVan/SmsForwarderOA）
+本项目（讯转 / MsgRelay，https://github.com/RaulVan/SmsForwarderOA）
 基于 pppscn/SmsForwarder（https://github.com/pppscn/SmsForwarder）二次开发，
 依据 BSD 2-Clause License 保留原作者完整版权声明与免责条款如下：
 

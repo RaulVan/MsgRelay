@@ -1,6 +1,6 @@
-![SmsForwarderOA](pic/SmsForwarderOA.png)
+![MsgRelay](pic/MsgRelay.png)
 
-# SmsForwarderOA
+# MsgRelay（讯转）
 
 > This project is a derivative work based on [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder), licensed under the **BSD-2-Clause License**.
 
@@ -15,7 +15,7 @@
 
 ## Overview
 
-**SmsForwarderOA (`cn.ppps.forwarder.oa`)** is a high-performance, ultra-low-power Android message relay and automation app optimized for 24/7 background operation while keeping full feature compatibility with upstream.
+**MsgRelay (`cn.ppps.forwarder.oa`)** is a high-performance, ultra-low-power Android message relay and automation app optimized for 24/7 background operation while keeping full feature compatibility with upstream.
 
 - **Independent Package ID**: Uses `cn.ppps.forwarder.oa`, allowing clean side-by-side installation with upstream without data conflicts.
 - **Zero Telemetry**: Completely removes Umeng analytics and third-party tracking SDKs; messages are transmitted strictly to user-configured endpoints.
@@ -31,7 +31,7 @@
 
 ---
 
-## OA Edition Optimizations
+## MsgRelay Optimizations
 
 1. **In-Memory Fast Forwarding Pipeline**:
    - `RuleAndTaskCache` backed by Room `InvalidationTracker` with precompiled regex/ASTs and zero N+1 SQL queries.
