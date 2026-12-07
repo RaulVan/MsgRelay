@@ -1,6 +1,8 @@
 ![SmsForwarder](pic/SmsForwarder.png)
 
-# SmsForwarder
+# SmsForwarderOA
+
+> This project is a derivative work based on [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) under the BSD-2-Clause License.
 
 [中文版](README.md)
 

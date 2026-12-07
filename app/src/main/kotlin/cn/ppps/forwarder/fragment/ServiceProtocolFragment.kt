@@ -48,10 +48,10 @@ class ServiceProtocolFragment : BaseFragment<FragmentServiceProtocolBinding?>() 
      * 初始化控件
      */
     override fun initViews() {
-        if (title == getString(R.string.title_user_protocol)) {
-            binding!!.tvProtocolText.text = accountProtocol
-        } else {
-            binding!!.tvProtocolText.text = privacyProtocol
+        binding!!.tvProtocolText.text = when (title) {
+            getString(R.string.title_user_protocol) -> accountProtocol
+            getString(R.string.title_open_source_licenses) -> openSourceLicenses
+            else -> privacyProtocol
         }
     }
 
@@ -62,6 +62,10 @@ class ServiceProtocolFragment : BaseFragment<FragmentServiceProtocolBinding?>() 
     @get:MemoryCache("privacy_protocol")
     private val privacyProtocol: String
         private get() = ResourceUtils.readStringFromAssert(PRIVACY_PROTOCOL_ASSET_PATH)
+
+    @get:MemoryCache("open_source_licenses")
+    private val openSourceLicenses: String
+        private get() = ResourceUtils.readStringFromAssert(OPEN_SOURCE_LICENSES_ASSET_PATH)
 
     companion object {
         const val KEY_PROTOCOL_TITLE = "key_protocol_title"
@@ -76,5 +80,10 @@ class ServiceProtocolFragment : BaseFragment<FragmentServiceProtocolBinding?>() 
          * 隐私政策asset本地保存路径
          */
         private const val PRIVACY_PROTOCOL_ASSET_PATH = "protocol/privacy_protocol.txt"
+
+        /**
+         * 开源许可asset本地保存路径
+         */
+        private const val OPEN_SOURCE_LICENSES_ASSET_PATH = "protocol/open_source_licenses.txt"
     }
 }

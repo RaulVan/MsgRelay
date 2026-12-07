@@ -1,6 +1,8 @@
 ![SmsForwarder](pic/SmsForwarder.png)
 
-# SmsForwarder-短信转发器
+# SmsForwarderOA（短信转发器OA）
+
+> 本项目基于 [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) 二次开发，遵循并保留原项目 BSD-2-Clause 开源协议。
 
 [English Version](README_en.md)
 

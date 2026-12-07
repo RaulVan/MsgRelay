@@ -163,6 +163,11 @@
                 style="@style/InfoItem.About"
                 app:sLeftTextString="@string/title_privacy_protocol" />
 
+            <com.xuexiang.xui.widget.textview.supertextview.SuperTextView
+                android:id="@+id/menu_open_source_licenses"
+                style="@style/InfoItem.About"
+                app:sLeftTextString="@string/title_open_source_licenses" />
+
             <Space
                 android:layout_width="match_parent"
                 android:layout_height="0dp"

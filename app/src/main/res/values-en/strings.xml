@@ -104,6 +104,7 @@
     <!-- 登录   -->
     <string name="title_user_protocol">User Agreement</string>
     <string name="title_privacy_protocol">Privacy Policy</string>
+    <string name="title_open_source_licenses">Open Source Licenses</string>
 
     <string name="label_previous">Previous</string>
     <string name="label_next">Next</string>

@@ -20,6 +20,7 @@ import cn.ppps.forwarder.utils.XToastUtils
 import cn.ppps.forwarder.utils.sdkinit.XUpdateInit
 import com.xuexiang.xaop.annotation.SingleClick
 import com.xuexiang.xpage.annotation.Page
+import com.xuexiang.xpage.core.PageOption
 import com.xuexiang.xui.widget.actionbar.TitleBar
 import com.xuexiang.xui.widget.dialog.materialdialog.DialogAction
 import com.xuexiang.xui.widget.dialog.materialdialog.MaterialDialog
@@ -105,6 +106,7 @@ class AboutFragment : BaseFragment<FragmentAboutBinding?>(), SuperTextView.OnSup
         binding!!.menuVersion.setOnSuperTextViewClickListener(this)
         binding!!.menuUserProtocol.setOnSuperTextViewClickListener(this)
         binding!!.menuPrivacyProtocol.setOnSuperTextViewClickListener(this)
+        binding!!.menuOpenSourceLicenses.setOnSuperTextViewClickListener(this)
     }
 
     @SingleClick
@@ -128,6 +130,13 @@ class AboutFragment : BaseFragment<FragmentAboutBinding?>(), SuperTextView.OnSup
 
             R.id.menu_privacy_protocol -> {
                 gotoProtocol(this, isPrivacy = true, isImmersive = false)
+            }
+
+            R.id.menu_open_source_licenses -> {
+                PageOption.to(ServiceProtocolFragment::class.java)
+                    .putString(ServiceProtocolFragment.KEY_PROTOCOL_TITLE, getString(R.string.title_open_source_licenses))
+                    .putBoolean(ServiceProtocolFragment.KEY_IS_IMMERSIVE, false)
+                    .open(this)
             }
         }
     }

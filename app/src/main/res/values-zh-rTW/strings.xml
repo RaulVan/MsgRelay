@@ -104,6 +104,7 @@
     <!-- 登錄   -->
     <string name="title_user_protocol">用戶協議</string>
     <string name="title_privacy_protocol">隱私政策</string>
+    <string name="title_open_source_licenses">開源許可</string>
 
     <string name="label_previous">上一條</string>
     <string name="label_next">下一條</string>
