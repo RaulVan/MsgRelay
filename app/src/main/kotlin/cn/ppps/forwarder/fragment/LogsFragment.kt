@@ -65,7 +65,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
     private var titleBar: TitleBar? = null
     private var adapter = MsgPagingAdapter(this)
     private val viewModel by viewModels<MsgViewModel> { BaseViewModelFactory(context) }
-    private var currentType: String = "sms"
+    private var currentType: String = "all"
 
     //日志筛选
     private var currentFilter: MutableMap<String, Any> = mutableMapOf()
@@ -125,6 +125,7 @@ class LogsFragment : BaseFragment<FragmentLogsBinding?>(), MsgPagingAdapter.OnIt
         }
 
         val chips = listOf(
+            binding!!.chipAll to "all",
             binding!!.chipSms to "sms",
             binding!!.chipCall to "call",
             binding!!.chipApp to "app",

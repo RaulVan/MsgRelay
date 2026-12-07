@@ -15,7 +15,7 @@ import com.xuexiang.xutil.data.DateUtils
 import kotlinx.coroutines.flow.Flow
 
 class MsgViewModel(private val dao: MsgDao) : ViewModel() {
-    private var type: String = "sms"
+    private var type: String = "all"
     private var filter: MutableMap<String, Any> = mutableMapOf()
 
     fun setType(type: String): MsgViewModel {
@@ -35,12 +35,14 @@ class MsgViewModel(private val dao: MsgDao) : ViewModel() {
             initialLoadSize = 10
         )
     ) {
-        if (filter.isEmpty()) {
+        if (type != "all" && filter.isEmpty()) {
             dao.pagingSource(type)
         } else {
             val sb = StringBuilder().apply {
-                append("SELECT * FROM Msg WHERE type = '$type'")
-                append(getOtherCondition())
+                append(if (type == "all") "SELECT * FROM Msg WHERE 1=1" else "SELECT * FROM Msg WHERE type = '$type'")
+                if (filter.isNotEmpty()) {
+                    append(getOtherCondition())
+                }
                 append(" ORDER BY id DESC")
             }
 
@@ -57,7 +59,7 @@ class MsgViewModel(private val dao: MsgDao) : ViewModel() {
 
     fun deleteAll() = ioThread {
         val sb = StringBuilder().apply {
-            append("DELETE FROM Msg WHERE type = '$type'")
+            append(if (type == "all") "DELETE FROM Msg WHERE 1=1" else "DELETE FROM Msg WHERE type = '$type'")
             if (filter.isNotEmpty()) {
                 append(getOtherCondition())
             }
