@@ -78,7 +78,7 @@
     <string name="about_frpc_version">FrpcVer: %s</string>
     <string name="about_cache_purged">Cache cleared</string>
     <string name="about_frpc_deleted">Frpc Deleted, App restarting</string>
-    <string name="about_copyright">© %1$s PPPSCN All rights reserved.</string>
+    <string name="about_copyright">© %1$s RaulVan · Based on pppscn/SmsForwarder (BSD-2-Clause)</string>
     <string name="about_item_open_source">OpenSource Repo</string>
     <string name="about_item_github">GitHub</string>
     <string name="url_project_github">https://github.com/RaulVan/SmsForwarderOA</string>
@@ -133,7 +133,7 @@
     <string name="tipWaitService">Starting service</string>
 
     <string name="app_name">SmsForwarderOA</string>
-    <string name="notification_content">Not only forwarding messages, \nbut also a must-have for backup devices!\nFree and open source, no selling!</string>
+    <string name="notification_content">SmsForwarderOA · Low-Power Relay</string>
     <!--Common-->
     <string name="cancel">Cancel</string>
     <string name="discard">Discard</string>

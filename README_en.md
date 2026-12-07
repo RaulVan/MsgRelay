@@ -1,120 +1,97 @@
-![SmsForwarder](pic/SmsForwarder.png)
+![SmsForwarderOA](pic/SmsForwarderOA.png)
 
 # SmsForwarderOA
 
-> This project is a derivative work based on [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) under the BSD-2-Clause License.
+> This project is a derivative work based on [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder), licensed under the **BSD-2-Clause License**.
 
 [中文版](README.md)
 
-[![GitHub release](https://img.shields.io/github/release/pppscn/SmsForwarder.svg)](https://github.com/pppscn/SmsForwarder/releases) [![GitHub stars](https://img.shields.io/github/stars/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/stargazers) [![GitHub forks](https://img.shields.io/github/forks/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/network/members) [![GitHub issues](https://img.shields.io/github/issues/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/issues) [![GitHub license](https://img.shields.io/github/license/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/blob/main/LICENSE)
+[![GitHub release](https://img.shields.io/github/release/RaulVan/SmsForwarderOA.svg)](https://github.com/RaulVan/SmsForwarderOA/releases)
+[![GitHub stars](https://img.shields.io/github/stars/RaulVan/SmsForwarderOA)](https://github.com/RaulVan/SmsForwarderOA/stargazers)
+[![GitHub issues](https://img.shields.io/github/issues/RaulVan/SmsForwarderOA)](https://github.com/RaulVan/SmsForwarderOA/issues)
+[![GitHub license](https://img.shields.io/github/license/RaulVan/SmsForwarderOA)](https://github.com/RaulVan/SmsForwarderOA/blob/main/LICENSE)
 
---------
+---
 
-SmsForwarder - Not only forwarding text messages, but also a must-have for backup devices!
+## Overview
 
-listens to SMS, incoming calls, and App notifications on Android mobile devices, and forward according to user defined rules to another App/device, including DingTalk, WeCom and WeCom Group Bot, Feishu App and Feishu Group Bot, E-mail, Bark, Webhook, Telegram Bot, ServerChan, PushPlus, SMS, etc.
+**SmsForwarderOA (`cn.ppps.forwarder.oa`)** is a high-performance, ultra-low-power Android message relay and automation app optimized for 24/7 background operation while keeping full feature compatibility with upstream.
 
-Including active control of the server and client, allowing you to easily and remotely send text messages, check text messages, check calls, check the phone book, check the battery, etc. (New in v3.0+)
+- **Independent Package ID**: Uses `cn.ppps.forwarder.oa`, allowing clean side-by-side installation with upstream without data conflicts.
+- **Zero Telemetry**: Completely removes Umeng analytics and third-party tracking SDKs; messages are transmitted strictly to user-configured endpoints.
 
-Automated Tasks & Quick Commands, effortlessly automate your life, doubling your efficiency, leaving more time to cherish family bonds! (New in v3.3+)
+---
 
-> Notice: Starting from `2022-06-06`, the original `Java edition` code has been archived to the `v2.x` branch and will no longer be updated!
+## Core Features
 
-> `v3.x` is compatible with Android 4.4 ~ 13.0.
+- **Multi-Source Monitoring**: SMS / MMS, incoming/outgoing/missed calls, and app notifications (with regex keyword blacklists, auto-cancel, and lock-screen-only filtering).
+- **Flexible Rule Engine**: Match by phone number, package name, UID, content, regex, or compound boolean expressions (`&&` / `||`), with SIM slot filters, regex replacement, quiet hours, and 30 template tags.
+- **16 Forwarding Channels**: Webhook, WeCom (Group Bot / App), DingTalk (Group Bot / Internal Bot), Feishu (Group Bot / Enterprise App), Email (with S/MIME & PGP), Bark, Telegram, ServerChan, PushPlus, Gotify, SMS, URL Scheme, and Socket (TCP / UDP / MQTT).
+- **Automation & Remote Control**: 12 trigger conditions (Cron, geofencing, network, battery, charging, lock screen, Bluetooth, SIM) and 12 actions; built-in HTTP Server/Client, SMS commands (`smsf#`), and Frp tunneling.
 
->  `Join the SmsF Preview Program` (online weekly build updates, be the first to experience new versions & bug fixes).
+---
 
-**Upgrade Instructions:**
-- After joining the SmsF Preview Experience Program, update online (available from `About Software` page, applicable for `v3.3.0_240305+`).
-- Manual download: [https://github.com/pppscn/SmsForwarder/actions/workflows/Weekly_Build.yml](https://github.com/pppscn/SmsForwarder/actions/workflows/Weekly_Build.yml)
+## OA Edition Optimizations
 
---------
+1. **In-Memory Fast Forwarding Pipeline**:
+   - `RuleAndTaskCache` backed by Room `InvalidationTracker` with precompiled regex/ASTs and zero N+1 SQL queries.
+   - `FastForwardPipeline` + shared `ForwardHttpInterceptor` merge HTTP trace logging into a single DB update while reusing the global OkHttp connection pool; unmatched/noise notifications trigger 0 DB writes and 0 WorkManager jobs.
+2. **Ultra-Low-Power Background Architecture**:
+   - Eliminates the 1Hz background disk-writing loop; `DynamicReceiverManager` dynamically subscribes/unsubscribes Battery, LockScreen, Network, and Bluetooth broadcasts based on active automation tasks (0 broadcast wakeups when no tasks are enabled).
+   - Battery and network template variables use on-demand sticky intent / network interface reads with short memory TTL caches.
+   - Lazy-initializes flash/vibration helpers (eliminating the permanent `CameraManager` Binder thread), suspends background list Paging queries via `flowWithLifecycle`, and releases UI/GPU threads on Back exit.
+   - Downgrades `LocationService` to `PASSIVE_PROVIDER` when no geofence tasks are active.
+3. **Storage & Modern Android Compatibility**:
+   - Room database upgraded to `v22` with `WAL` mode and 6 composite indices; asynchronous bounded-queue batch file logging.
+   - Upgrades `org.conscrypt:conscrypt-android` to `2.5.3` with `jniLibs.useLegacyPackaging = true`, achieving full **16KB page-size alignment** (`LOAD Align = 0x4000`) across all ABIs for Android 15/16/17.
 
-## NOTE
+---
 
-* Any code/APK of `SmsForwarder` related to the this repository is for test, study, and research only, commercial use is **prohibited**. Legality, accuracy, completeness and validity of any code/APK of this repo is guaranteed by **NOBODY**, and shall only be determined by User.
-
-* `pppscn` and/or any other Contributor to this repo is **NOT** responsible for any consequences (including but not limited to privacy leakage) arising from any user's direct or indirect use or dissemination of any code or APK of `SmsForwarder`, regardless of whether such use is in accordance with the laws of the country or territory where such user locates or such use or dissemination occurs.
-
-* Should any entity finds the code/APK of this repo infringing their rights, please provide notice and identity and proprietorship document, and we will delete relating code/APK after examining such document.
-
-* Privacy: `SmsForwarder` collects absolutely **NO** any of your personal data!! Except 1) version information to umeng.com for stats as the App starts, and 2) version number when manually check for update, `SmsForwarder` is **NOT** sending any data without users' knowledge.
-
---------
-
-## Workflow:
+## Workflow
 
 ![Workflow](pic/working_principle_en.png "Workflow")
 
---------
+---
 
-## Screenshots :
+## Building Locally
 
-![Screenshots](pic/screenshots.jpg "screenshots.jpg")
+- **Requirements**: JDK 17 and Android SDK (`compileSdk 33`).
+- **Signing**: Create `keystore/keystore.properties` (gitignored — never commit signing keys):
+  ```properties
+  storeFile=../keystore/your_release.jks
+  storePassword=your_store_password
+  keyAlias=your_key_alias
+  keyPassword=your_key_password
+  ```
+- **Build Commands**:
+  ```bash
+  export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+  sh ./gradlew testDebugUnitTest assembleDebug
+  # Release build
+  sh ./gradlew assembleRelease
+  ```
 
-See more screenshots：https://github.com/pppscn/SmsForwarder/wiki
+---
 
---------
+## Privacy & Disclaimer
 
-## Download
+- This application contains **no analytics or telemetry SDKs**. Data is only sent to endpoints explicitly configured by the user.
+- Please use this software strictly in compliance with applicable laws and regulations. Provided "AS IS" without warranty of any kind per the BSD 2-Clause License.
 
-> ⚠ Repo address: https://github.com/pppscn/SmsForwarder/releases
-
-> ⚠ Repo mirror in China: https://gitee.com/pp/SmsForwarder/releases
-
-> ⚠ Internet storage: https://wws.lanzoui.com/b025yl86h, access password: `pppscn`
-
-## Manual
-
-> ⚠ GitHub: https://github.com/pppscn/SmsForwarder/wiki
-
-> ⚠ Gitee: https://gitee.com/pp/SmsForwarder/wikis/pages
-
-![Troubleshooting_Process](pic/Troubleshooting_Process_en.png "Troubleshooting_Process_en.png")
-
---------
-
-## Feedback and suggestions:
-
-+ Submit an issue or Pull Request.
-+ Join group chat (only Chinese groups/channels available currently)
-
-|                   Telegram Group                    |
-|:---------------------------------------------------:|
-|   ![Telegram Group](pic/tg.png "Telegram Group")    |
-| [+QBZgnL_fxYM0NjE9](https://t.me/+QBZgnL_fxYM0NjE9) |
+---
 
 ## Acknowledgements
 
-> [Thanks to all the enthusiastic netizens who sponsored this project --> Reward list](https://gitee.com/pp/SmsForwarder/wikis/pages?sort_id=4912193&doc_id=1821427)
+This project builds upon and thanks the following open-source projects (full in-app notice available under **About → Open Source Licenses**):
 
-> Thanks to the projects below, `SmsForwarder` won't exists without them!
+- [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) (Upstream project, BSD-2-Clause)
+- [xiaoyuanhost/TranspondSms](https://github.com/xiaoyuanhost/TranspondSms)
+- [xuexiangjys/XUI](https://github.com/xuexiangjys/XUI) / [XUpdate](https://github.com/xuexiangjys/XUpdate)
+- [getActivity/XXPermissions](https://github.com/getActivity/XXPermissions) / [MultiLanguages](https://github.com/getActivity/MultiLanguages)
+- [yanzhenjie/AndServer](https://github.com/yanzhenjie/AndServer) / [fatedier/frp](https://github.com/fatedier/frp) / [gyf-dev/Cactus](https://github.com/gyf-dev/Cactus) / [google/conscrypt](https://github.com/google/conscrypt)
 
-+ https://github.com/xiaoyuanhost/TranspondSms (Foundation of `SmsForwarder`)
-+ https://github.com/xuexiangjys/XUI （UI Framework）
-+ https://github.com/xuexiangjys/XUpdate (online update)
-+ https://github.com/getActivity/XXPermissions (permission requiring)
-+ https://github.com/mainfunx/frpc_android (reverse proxy)
-+ https://github.com/gyf-dev/Cactus (Keep Alive)
-+ https://github.com/yanzhenjie/AndServer (HttpServer)
-+ https://github.com/jenly1314/Location (Location)
-+ https://gitee.com/xuankaicat/kmnkt (socket)
-+ [<img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg" alt="GitHub license" style="width：159px; height: 32px" width="159" height="32" />](https://jb.gg/OpenSourceSupport)  (License Certificate for JetBrains All Products Pack)
-
---------
-
-## Star this repo if you find this application useful!
-
-<a href="https://star-history.com/#pppscn/SmsForwarder&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=pppscn/SmsForwarder&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=pppscn/SmsForwarder&type=Date" />
-    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=pppscn/SmsForwarder&type=Date" />
-  </picture>
-</a>
-
---------
+---
 
 ## LICENSE
 
-BSD
+Licensed under the [BSD 2-Clause License](LICENSE).

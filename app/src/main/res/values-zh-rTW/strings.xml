@@ -78,7 +78,7 @@
     <string name="about_frpc_version">Frpc版本：%s</string>
     <string name="about_cache_purged">已清理緩存</string>
     <string name="about_frpc_deleted">已刪除動態庫，重啟應用以生效！</string>
-    <string name="about_copyright">© %1$s PPPSCN 版權所有。</string>
+    <string name="about_copyright">© %1$s RaulVan · 基於 pppscn/SmsForwarder (BSD-2-Clause)</string>
     <string name="about_item_open_source">開源倉庫</string>
     <string name="about_item_github">GitHub</string>
     <string name="url_project_github">https://github.com/RaulVan/SmsForwarderOA</string>
@@ -134,7 +134,7 @@
     <string name="tipWaitService">正在啟動服務</string>
 
     <string name="app_name">簡訊轉發器OA</string>
-    <string name="notification_content">不僅只轉發簡訊，備用機必備神器！\n免費開源，禁止販賣！</string>
+    <string name="notification_content">簡訊轉發器OA · 低功耗即時轉發</string>
     <!--Common-->
     <string name="cancel">取消</string>
     <string name="discard">丟棄</string>

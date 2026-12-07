@@ -1,123 +1,97 @@
-![SmsForwarder](pic/SmsForwarder.png)
+![SmsForwarderOA](pic/SmsForwarderOA.png)
 
 # SmsForwarderOA（短信转发器OA）
 
-> 本项目基于 [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) 二次开发，遵循并保留原项目 BSD-2-Clause 开源协议。
+> 本项目基于 [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder) 二次开发，遵循并保留原项目 **BSD-2-Clause** 开源协议。
 
 [English Version](README_en.md)
 
-[![GitHub release](https://img.shields.io/github/release/pppscn/SmsForwarder.svg)](https://github.com/pppscn/SmsForwarder/releases) [![GitHub stars](https://img.shields.io/github/stars/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/stargazers) [![GitHub forks](https://img.shields.io/github/forks/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/network/members) [![GitHub issues](https://img.shields.io/github/issues/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/issues) [![GitHub license](https://img.shields.io/github/license/pppscn/SmsForwarder)](https://github.com/pppscn/SmsForwarder/blob/main/LICENSE)
+[![GitHub release](https://img.shields.io/github/release/RaulVan/SmsForwarderOA.svg)](https://github.com/RaulVan/SmsForwarderOA/releases)
+[![GitHub stars](https://img.shields.io/github/stars/RaulVan/SmsForwarderOA)](https://github.com/RaulVan/SmsForwarderOA/stargazers)
+[![GitHub issues](https://img.shields.io/github/issues/RaulVan/SmsForwarderOA)](https://github.com/RaulVan/SmsForwarderOA/issues)
+[![GitHub license](https://img.shields.io/github/license/RaulVan/SmsForwarderOA)](https://github.com/RaulVan/SmsForwarderOA/blob/main/LICENSE)
 
---------
+---
 
-短信转发器——不仅只转发短信，备用机必备神器！
+## 项目简介
 
-监控Android手机短信、来电、APP通知，并根据指定规则转发到其他手机：钉钉群自定义机器人、钉钉企业内机器人、企业微信群机器人、企业微信应用消息、飞书群机器人、飞书企业应用、邮箱、bark、webhook、Tele****机器人、Server酱、PushPlus、手机短信等。
+**短信转发器OA（`cn.ppps.forwarder.oa`）** 是一款面向长期后台常驻场景深度优化的 Android 消息转发与自动化工具，可在保留原版完整功能的基础上，显著降低后台常驻耗电、内存占用与消息转发延迟。
 
-包括主动控制服务端与客户端，让你轻松远程发短信、查短信、查通话、查话簿、查电量等。（V3.0 新增）
+- **独立包名共存**：使用独立包名 `cn.ppps.forwarder.oa`，可与原版共存安装，互不覆盖数据。
+- **零统计上报**：已彻底移除友盟统计等第三方遥测与服务端上报埋点，所有消息仅按用户配置的规则流转。
 
-自动任务・快捷指令，轻松自动化，助您事半功倍，更多时间享受亲情陪伴！（v3.3 新增）
+---
 
-> 注意：从`2022-06-06`开始，原`Java版`的代码归档到`v2.x`分支，不再更新！
+## 核心功能
 
-> `v3.x` 适配 Android 4.4 ~ 13.0
+- **多来源监听**：短信 / 彩信、来电 / 去电 / 未接通话、指定 APP 通知（支持关键词黑名单、自动消除通知、仅锁屏转发）。
+- **灵活规则引擎**：支持手机号 / 包名 / UID / 正文 / 正则 / 多重逻辑（`&&` / `||`）匹配、SIM 卡槽过滤、正则替换、免打扰时段与 30 个模板变量。
+- **16 种发送通道**：Webhook、企业微信（群机器人 / 应用）、钉钉（群机器人 / 企业内机器人）、飞书（群机器人 / 企业应用）、邮箱（支持 S/MIME 与 PGP）、Bark、Telegram、Server酱、PushPlus、Gotify、短信、URL Scheme、Socket（TCP / UDP / MQTT）。
+- **自动任务与主动控制**：支持 12 种触发条件（定时 Cron、地理围栏、网络、电量、充电、锁屏、蓝牙、SIM 卡等）与 12 种执行动作；内置 HTTP 服务端 / 客户端远程查询与控制、短信指令（`smsf#`）及 Frp 内网穿透。
 
-> `加入SmsF预览体验计划`（在线更新每周构建版，率先体验新版&修复BUG）
+---
 
-**升级操作提示：**
+## OA 版主要优化
 
-- `加入SmsF预览体验计划`后在线更新（`关于软件`页面开启，`v3.3.0_240305+`适用）
-- 手动下载：https://github.com/pppscn/SmsForwarder/actions/workflows/Weekly_Build.yml
+1. **极速内存直通转发流水线**：
+   - 构建 `RuleAndTaskCache` 内存热缓存（Room `InvalidationTracker` 实时同步、预编译正则与语法树、消除 N+1 查询）；
+   - 引入 `FastForwardPipeline` 与全局 `ForwardHttpInterceptor`，合并单次转发日志写入并 100% 复用全局 OkHttp 连接池，噪音通知 0 磁盘写入、0 WorkManager 唤醒。
+2. **后台极致低功耗改造**：
+   - 移除 1Hz 定时写盘保活循环，按启用中的自动任务通过 `DynamicReceiverManager` 动态订阅/注销电量、锁屏、网络、蓝牙系统广播（无自动任务时保持 0 广播唤醒）；
+   - 模板电池/网络变量改为按需内核粘性读取 + TTL 内存缓存；
+   - 懒加载闪光灯/振动服务（消除常驻 `CameraManager` 硬件线程），退后台自动挂起列表 Paging 查询并支持返回键释放 UI/GPU 线程；
+   - 无地理围栏任务时定位服务自动降级为 `PASSIVE_PROVIDER` 被动低功耗监听。
+3. **存储与兼容性升级**：
+   - Room 数据库升级至 `v22`，开启 `WAL` 日志模式并补充 6 组高频查询复合索引；日志落盘改为按需异步批量队列；
+   - 升级 `org.conscrypt:conscrypt-android:2.5.3` 并启用 `jniLibs.useLegacyPackaging = true`，全架构 `.so` 均满足 Android 15/16/17 **16KB 页大小对齐**（`LOAD Align = 0x4000`）。
 
---------
+---
 
-## 特别声明:
-
-* 本仓库发布的`SmsForwarder`项目中涉及的任何代码/APK，仅用于测试和学习研究，禁止用于商业用途，不能保证其合法性，准确性，完整性和有效性，请根据情况自行判断。
-
-* 任何用户直接或间接使用或传播`SmsForwarder`的任何代码或APK，无论该等使用是否符合其所在国家或地区，或该等使用或传播发生的国家或地区的法律，`pppscn`和/或代码仓库的任何其他贡献者均不对该等行为产生的任何后果（包括但不限于隐私泄露）负责。
-
-* 如果任何单位或个人认为该项目的代码/APK可能涉嫌侵犯其权利，则应及时通知并提供身份证明，所有权证明，我们将在收到认证文件后删除相关代码/APK。
-
-* 隐私声明： **SmsForwarder 不会收集任何您的隐私数据！！！** APP启动时发送版本信息发送到友盟统计；手动检查新版本时发送版本号用于检查新版本；除此之外，没有任何数据！！！
-
-* 防诈提醒： `SmsForwarder`完全免费开源，请您在 [打赏](https://gitee.com/pp/SmsForwarder/wikis/pages?sort_id=4912193&doc_id=1821427) 前务必确认是否出于自愿？本项目不参与任何刷单返利担保！**请您远离刷单返利陷阱，谨防网络诈骗！**
-
---------
-
-## 工作流程：
+## 工作流程
 
 ![工作流程](pic/working_principle.png "working_principle.png")
 
---------
+---
 
-## 界面预览：
+## 本地编译与签名
 
-![界面预览](pic/screenshots.jpg "screenshots.jpg")
+- **环境要求**：JDK 17、Android SDK（`compileSdk 33`）。
+- **签名配置**：在项目根目录创建 `keystore/keystore.properties`（已被 `.gitignore` 忽略，切勿提交私钥）：
+  ```properties
+  storeFile=../keystore/your_release.jks
+  storePassword=your_store_password
+  keyAlias=your_key_alias
+  keyPassword=your_key_password
+  ```
+- **构建命令**：
+  ```bash
+  export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+  sh ./gradlew testDebugUnitTest assembleDebug
+  # 构建 Release 安装包
+  sh ./gradlew assembleRelease
+  ```
 
-更多截图参见 https://github.com/pppscn/SmsForwarder/wiki
+---
 
---------
+## 隐私与免责声明
 
-## 下载地址
+- 本项目为开源工具，**不包含任何友盟或第三方数据统计上报代码**；除您主动配置的转发目标及手动触发的检查更新外，不向外部发送任何数据。
+- 请仅将本项目用于合法合规的个人设备管理或企业内部 OA 消息流转场景，使用者须自行承担因使用或分发本软件产生的全部责任。
 
-> ⚠ 首发地址：https://github.com/pppscn/SmsForwarder/releases
+---
 
-> ⚠ 国内镜像：https://gitee.com/pp/SmsForwarder/releases
+## 致谢
 
-> ⚠ 网盘下载：https://wws.lanzoui.com/b025yl86h 访问密码：`pppscn`
+本项目基于并感谢以下优秀开源项目（完整第三方许可清单亦内置于应用“关于软件 → 开源许可”）：
 
---------
+- [pppscn/SmsForwarder](https://github.com/pppscn/SmsForwarder)（上游开源项目，BSD-2-Clause）
+- [xiaoyuanhost/TranspondSms](https://github.com/xiaoyuanhost/TranspondSms)
+- [xuexiangjys/XUI](https://github.com/xuexiangjys/XUI) / [XUpdate](https://github.com/xuexiangjys/XUpdate)
+- [getActivity/XXPermissions](https://github.com/getActivity/XXPermissions) / [MultiLanguages](https://github.com/getActivity/MultiLanguages)
+- [yanzhenjie/AndServer](https://github.com/yanzhenjie/AndServer) / [fatedier/frp](https://github.com/fatedier/frp) / [gyf-dev/Cactus](https://github.com/gyf-dev/Cactus) / [google/conscrypt](https://github.com/google/conscrypt)
 
-## 使用文档【新用户必看！】
-
-> ⚠ GitHub Wiki：https://github.com/pppscn/SmsForwarder/wiki
-
-> ⚠ Gitee Wiki：https://gitee.com/pp/SmsForwarder/wikis/pages
-
-![使用流程与问题排查流程](pic/Troubleshooting_Process.png "Troubleshooting_Process.png")
-
---------
-
-## 反馈与建议：
-
-+ 提交issues 或 pr
-+ 加入交流群（群内都是机油互帮互助，禁止发任何与SmsForwarder使用无关的内容）
-
-|                      TG Group                       |
-|:---------------------------------------------------:|
-|         ![TG Group](pic/tg.png "TG Group")          |
-| [+QBZgnL_fxYM0NjE9](https://t.me/+QBZgnL_fxYM0NjE9) |
-
-## 感谢
-
-> [感谢所有赞助本项目的热心网友 --> 打赏名单](https://gitee.com/pp/SmsForwarder/wikis/pages?sort_id=4912193&doc_id=1821427)
-
-> 本项目得到以下项目的支持与帮助，在此表示衷心的感谢！
-
-+ https://github.com/xiaoyuanhost/TranspondSms (项目原型)
-+ https://github.com/xuexiangjys/XUI （UI框架）
-+ https://github.com/xuexiangjys/XUpdate （在线升级）
-+ https://github.com/getActivity/XXPermissions (权限请求框架)
-+ https://github.com/mainfunx/frpc_android (内网穿透)
-+ https://github.com/gyf-dev/Cactus (保活措施)
-+ https://github.com/yanzhenjie/AndServer (HttpServer)
-+ https://github.com/jenly1314/Location (Location)
-+ https://gitee.com/xuankaicat/kmnkt (socket通信)
-+ [<img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg" alt="GitHub license" style="width：159px; height: 32px" width="159" height="32" />](https://jb.gg/OpenSourceSupport)  (License Certificate for JetBrains All Products Pack)
-
---------
-
-## 如果您觉得本工具对您有帮助，不妨在右上角点亮一颗小星星，以示鼓励！
-
-<p align="center">
-  <a href="https://github.com/pppscn/SmsForwarder/tree/star-history">
-    <img alt="Star History Chart" src="https://raw.githubusercontent.com/pppscn/SmsForwarder/refs/heads/star-history/star-history.svg" />
-  </a>
-</p>
-
---------
+---
 
 ## LICENSE
 
-BSD
+本项目遵循 [BSD 2-Clause License](LICENSE)。
